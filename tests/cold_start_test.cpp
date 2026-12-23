@@ -1,0 +1,124 @@
+// Starts a made-up helicopter with cold_start.h: right, too early, too late, in a hurry.
+#include <cstdio>
+#include <cstring>
+#include "systems/cold_start.h"
+
+static int bad = 0;
+static void check(bool ok, const char* what, double v) {
+    std::printf("%s  %-78s %9.3f\n", ok ? "ok  " : "FAIL", what, v);
+    if (!ok) ++bad;
+}
+struct Start {
+    ColdStart c;
+    ColdStart::In in;
+    double time = 0, hottest = 0;
+    const char* said = "";
+    explicit Start(double dt = 1 / 60.) {
+        in.dt = dt;
+        c.begin();
+    }
+    void frame() {
+        if (const char* s = c.tick(in)) said = s;
+        in.press = in.hold = false;
+        time += in.dt;
+        hottest = std::max(hottest, c.temp);
+    }
+    void press() {
+        in.press = true;
+        frame();
+    }
+    template <class F>
+    bool until(F done, double most = 40) {
+        for (double t = 0; t < most; t += in.dt) {
+            if (done()) return true;
+            frame();
+        }
+        return done();
+    }
+    void crank() {
+        press();
+        press();
+    }
+    bool finish() {
+        if (!until([&] { return c.stage == ColdStart::Idle; })) return false;
+        press();
+        return until([&] { return !c.on(); });
+    }
+};
+
+int main() {
+    using S = ColdStart::Stage;
+    for (const double dt : {1 / 200., 1 / 60., 1 / 20.}) {
+        Start s(dt);
+        check(!s.c.lit() && !s.c.power(), "you get into a dark, silent helicopter", dt);
+        s.press();
+        check(s.c.power() && !s.c.lit() && s.c.stage == S::Battery, "battery: the displays come on", s.c.stage);
+        s.press();
+        check(s.until([&] { return s.c.cue() == "FUEL"; }), "the starter turns it up to 15 %", s.c.n1);
+        s.press();
+        check(s.c.lit(), "fuel: now the game's engine may run", s.c.n1);
+        check(s.finish() && s.c.ready() && s.c.lit(), "idle, throttle, ready", s.time);
+        check(s.hottest < 1, "it never gets too hot", s.hottest);
+        check(s.time > 10 && s.time < 25, "the whole start, seconds", s.time);
+        s.until([] { return false; }, 5);
+        check(!s.c.ready() && s.c.cue().empty(), "the last message goes away", 0);
+    }
+    {
+        Start s;
+        s.crank();
+        s.until([] { return false; }, 0.8);
+        s.press();
+        check(s.until([&] { return s.c.stage == S::Battery; }, 10), "fuel too early: a hot start, cut off", s.hottest);
+        check(!s.c.lit() && s.hottest > 1, "the engine is off again", s.hottest);
+        s.press();
+        check(s.c.stage == S::Cranking && s.until([&] { return s.c.cue() == "FUEL"; }, 20), "the starter cools it",
+              s.c.temp);
+        s.hottest = 0;
+        s.press();
+        check(s.finish() && s.hottest < 1, "and then it starts", s.hottest);
+    }
+    {
+        Start s;
+        s.crank();
+        check(s.until([&] { return s.c.stage == S::Battery; }, 30), "no fuel at all: the starter gives up", s.time);
+        s.press();
+        s.until([&] { return s.c.cue() == "FUEL"; });
+        s.in.fuel = false;
+        s.press();
+        s.until([] { return false; }, 1);
+        check(s.c.stage == S::Battery && !s.c.lit(), "an empty tank doesn't light", s.c.stage);
+    }
+    for (int n = 0; n < 7; ++n) {
+        Start s;
+        for (int i = 0; i < n; ++i) {
+            s.press();
+            s.until([] { return false; }, 5);
+        }
+        const bool was = s.c.on();
+        s.in.hold = true;
+        s.frame();
+        check(!s.c.on() && s.c.lit(), "held: it starts by itself, whatever was done before", n + (was ? 0 : 100));
+    }
+    {
+        Start s;
+        s.in.away = true;
+        s.until([] { return false; }, 0.3);
+        check(s.c.on(), "a bump isn't a flight", s.time);
+        s.until([] { return false; }, 0.4);
+        check(!s.c.on() && s.c.lit(), "it moves: the engine is left alone", s.time);
+    }
+    {
+        Start s;
+        s.until([] { return false; }, 120);
+        check(s.c.stage == S::Dark, "nothing happens without the key", s.c.stage);
+        s.c.reset();
+        s.press();
+        check(!s.c.on() && s.c.lit(), "off: the key does nothing", s.c.stage);
+        for (int i = 0; i < 7; ++i) {
+            s.c.stage = S(i);
+            check(s.c.note("Page Up").size() < 45, "the hint fits its line", double(s.c.note("Page Up").size()));
+        }
+    }
+    std::printf(bad ? "\n%d FAILED\n" : "\nall ok\n", bad);
+    return bad;
+}

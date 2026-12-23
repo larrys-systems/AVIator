@@ -11,6 +11,7 @@
 #include "game/damage.h"
 #include "game/rotors.h"
 #include "game/scanner.h"
+#include "game/shaker.h"
 #include "game/shots.h"
 #include "game/sky.h"
 #include "game/tank.h"
@@ -20,10 +21,12 @@
 #include "settings/settings.h"
 #include "settings/store.h"
 #include "systems/break_off.h"
+#include "systems/cold_start.h"
 #include "systems/engine_fire.h"
 #include "systems/engine_guard.h"
 #include "systems/failures.h"
 #include "systems/hits.h"
+#include "systems/vibration.h"
 
 // Key presses from ViceHook's keyboard handler, which may run on another thread, to the plugin's frame.
 class KeyQueue {
@@ -75,6 +78,9 @@ private:
     BreakOff breakOff_;
     FireShield shield_;
     FireProof engineProof_, tankProof_, wholeProof_;
+    Vibration vibration_;
+    game::Shaker shaker_;
+    ColdStart cold_;
     Speaker speaker_{cfg_};
     Cockpit cockpit_{cfg_, pilot_, failures_, scanner_, speaker_};
     Screen screen_{cfg_};
@@ -83,7 +89,7 @@ private:
     // ---- this frame ----
     DWORD now_ = 0;
     struct Pressed {
-        bool toggle = false, hud = false, hover = false, test = false, practice = false;
+        bool toggle = false, hud = false, hover = false, test = false, practice = false, start = false;
     } pressed_;
 
     // ---- the helicopter you fly ----
@@ -101,6 +107,14 @@ private:
     } parked_[8];
     int parkedNext_ = 0;
     bool welcomed_ = false;
+
+    // ---- the cold start ----
+    bool onFoot_ = false;    // seen outside: a helicopter you sit in when the plugin is loaded keeps running
+    bool wantCold_ = false;  // just got in
+    bool halfDone_ = false;  // left before the engine ran
+    bool runs_ = true;       // what the game's engine was last told
+    bool keyDown_ = false;
+    DWORD keySince_ = 0, nextEngine_ = 0, nextHint_ = 0;
 
     // ---- failures you test ----
     faults::TestKey testKeys_;
@@ -150,6 +164,8 @@ private:
     void enter();
 
     bool sense(fl::Sense& s);
+    void coldStart(fl::Sense& s);
+    void vibrate(const fl::Sense& s);
     void testFailures(const fl::Sense& s);
     void runSystems(fl::Sense& s, fl::V3 pos);
     void takeHits(const fl::Sense& s, fl::V3 pos, bool bird);

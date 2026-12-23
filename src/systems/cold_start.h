@@ -1,0 +1,160 @@
+// Starting the engine by hand, one key for every step: battery, starter, fuel at 15 %, throttle. Fuel too early and it
+// starts too hot. No game code: see tests/cold_start_test.cpp.
+#pragma once
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <string>
+#include "flight/flight.h"
+
+class ColdStart {
+public:
+    enum Stage { Off, Dark, Battery, Cranking, LightUp, Idle, RunUp };  // Off: the game and the pilot have it
+    struct In {
+        double dt = 0;
+        bool press = false, hold = false;  // the key: now, and held down for a second
+        bool away = false;                 // it moves or flies: no time for this
+        bool fuel = true;                  // there is some, and the engine isn't ruined
+        double warm = 0.4;                 // where the temperature is once it idles, as sys::Status::temp
+    };
+    static constexpr double kFuelAt = 0.15, kTooHot = 1.03;
+
+    Stage stage = Off;
+    double n1 = 0, temp = 0, rotor = 0;  // engine speed; temperature, 1 = the red line; rotor speed
+
+    bool on() const { return stage != Off; }
+    bool power() const { return stage != Dark; }                   // the displays have some
+    bool lit() const { return stage == Off || stage >= LightUp; }  // the game's engine should run
+    bool ready() const { return ready_ > 0; }                      // just done
+
+    void begin() {
+        *this = ColdStart();
+        stage = Dark;
+    }
+    void reset() { *this = ColdStart(); }
+
+    // What happened, for the log and the notifications, null nothing.
+    const char* tick(const In& in) {
+        const double dt = std::isfinite(in.dt) ? fl::clamp(in.dt, 0, 0.25) : 0;
+        ready_ = std::max(0.0, ready_ - dt);
+        if (!on()) return nullptr;
+        time_ += dt;
+        away_ = in.away ? away_ + dt : 0;
+        if (in.hold || away_ > 0.5) {
+            reset();
+            return in.hold ? "started by itself" : "it moves: started by itself";
+        }
+        const char* what = in.press ? press() : nullptr;
+        const char* then = run(in, dt);
+        return then ? then : what;
+    }
+
+    // The top line of the display. key: its name.
+    std::string cue() const {
+        switch (stage) {
+            case Dark: return "BATTERY";
+            case Battery: return "STARTER";
+            case Cranking: return fuelNow() ? "FUEL" : "WAIT";
+            case LightUp: return "LIGHT-UP";
+            case Idle: return "THROTTLE";
+            case RunUp: return "WAIT FOR ROTOR";
+            default: return ready() ? "READY" : "";
+        }
+    }
+    std::string note(const std::string& key) const {
+        char b[96];
+        switch (stage) {
+            case Battery:
+                std::snprintf(b, sizeof b, "%s%s",
+                              hot_   ? "Hot start. Cool it: "
+                              : dry_ ? "It didn't light. "
+                                     : "",
+                              key.c_str());
+                break;
+            case Cranking:
+                if (fuelNow()) return key + " now";
+                std::snprintf(b, sizeof b, temp > kCool ? "Engine too hot, N1 %.0f %%" : "N1 %.0f %%, fuel at 15 %%",
+                              n1 * 100);
+                break;
+            case LightUp: std::snprintf(b, sizeof b, "N1 %.0f %%, watch the TOT", n1 * 100); break;
+            case RunUp: std::snprintf(b, sizeof b, "Rotor %.0f %%", rotor * 100); break;
+            case Off: return ready() ? "W to lift off" : "";
+            default: return key;
+        }
+        return b;
+    }
+    bool good() const { return stage == Dark || stage == Battery || stage == Idle || fuelNow() || !on(); }  // your turn
+
+private:
+    static constexpr double kCool = 0.3, kIdle = 0.62, kStarter = 25;  // the starter gives up after that, seconds
+    double time_ = 0, ready_ = 0, peak_ = 0, away_ = 0;                // time_: in this stage
+    bool hot_ = false, dry_ = false;
+
+    bool fuelNow() const { return stage == Cranking && n1 >= kFuelAt && temp <= kCool; }
+    const char* to(Stage s, const char* what) {
+        stage = s;
+        time_ = 0;
+        return what;
+    }
+    const char* press() {
+        switch (stage) {
+            case Dark: return to(Battery, "battery on");
+            case Battery: hot_ = dry_ = false; return to(Cranking, "starter");
+            case Cranking:
+                // The less air goes through, the hotter it burns; what is still hot from the last time adds to it.
+                peak_ = n1 < 0.12 ? 1.05 + (0.12 - n1) * 4 : std::max(0.7, 1 - (n1 - 0.12) * 5);
+                peak_ += std::max(0.0, temp - kCool);
+                return to(LightUp, "fuel");
+            case Idle: return to(RunUp, "throttle open");
+            default: return nullptr;  // nothing to do but wait
+        }
+    }
+    const char* run(const In& in, double dt) {
+        const auto go = [&](double& v, double target, double tau) { v += (target - v) * std::min(1.0, dt / tau); };
+        switch (stage) {
+            case Off:
+            case Dark: break;
+            case Battery:
+                go(n1, 0, 3);
+                go(rotor, 0, 4);
+                go(temp, 0, 20);
+                break;
+            case Cranking:
+                go(n1, 0.24, 3);
+                go(temp, 0, 5);  // air through it cools it
+                go(rotor, 0, 4);
+                if (time_ > kStarter) return to(Battery, "the starter gives up");
+                break;
+            case LightUp:
+                if (!in.fuel) {
+                    dry_ = true;
+                    return to(Battery, "no light-up");
+                }
+                go(n1, 0.68, 2.5);
+                go(temp, n1 < 0.45 ? peak_ : in.warm, n1 < 0.45 ? 0.6 : 1.5);
+                go(rotor, 0.65 * fl::clamp((n1 - 0.25) / 0.35, 0, 1), 0.8);
+                if (temp > kTooHot) {
+                    hot_ = true;
+                    return to(Battery, "hot start, fuel cut");
+                }
+                if (n1 >= kIdle) return to(Idle, "idle");
+                break;
+            case Idle:
+                go(n1, kIdle, 1);
+                go(temp, in.warm, 1.5);
+                go(rotor, 0.65, 0.8);
+                break;
+            case RunUp:
+                go(n1, 0.85, 1.5);
+                go(temp, in.warm, 1.5);
+                rotor = std::min(1.0, rotor + 0.1 * dt);
+                if (rotor >= 0.98) {
+                    reset();
+                    ready_ = 4;
+                    return "ready";
+                }
+                break;
+        }
+        return nullptr;
+    }
+};

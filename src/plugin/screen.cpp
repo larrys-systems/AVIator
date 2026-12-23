@@ -50,7 +50,10 @@ void Screen::paint(const hud::Op& o, int size) {
 
 void Screen::draw(const hud::Data& d, const hud::Radar& radar) {
     const int panels = cfg_.n(cfg::Hud);
-    if (!panels) return;
+    if (!panels || d.dark) {
+        last_ = -1;  // at once when they come back
+        return;
+    }
     const int mode = panels + 4 * cfg_.n(cfg::HudUnits);
     if (d.time - last_ >= 1.0 / cfg_[cfg::HudRate] - 0.004 || mode_ != mode) {
         last_ = d.time;

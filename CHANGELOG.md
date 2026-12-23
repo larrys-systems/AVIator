@@ -13,6 +13,8 @@ AVIator is not stable yet, so its versions start with 0. The ones up to 0.17.0 w
 - Loss of tail rotor effectiveness: slow, at high power and with the wind from the left, the nose can start to spin right. Left pedal, less power or more speed stop it, and the voice says "Left pedal" (`tail_spin`)
 - Somebody who falls into the main rotor breaks it, and you fall. The game no longer blows the helicopter up at once
 - A lost main rotor is called that by the display and the voice, no longer an engine failure
+- Vibration you can feel: the camera and the gamepad shake in a vortex ring, in hard turns, above the top speed, with a damaged or slow rotor, on a hard touch and when you are hit (`camera_shake`, `gamepad_shake`, 0 = off)
+- Cold start, off by default: battery, starter, fuel at 15 %, throttle, all with one key and guided by the display. Fuel too early is a hot start. Hold the key for a second and the engine starts by itself (`cold_start`, `start_key`, Page Up)
 - The engine temperature (TOT) is shown in °C like in real helicopters, no longer in percent: yellow over 741 °C, red over 791 °C.
 
 ## 0.18.0 (2026-12-23)

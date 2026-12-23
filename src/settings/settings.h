@@ -32,6 +32,8 @@ enum Id {
     InvertPitch,
     InvertRoll,
     InvertYaw,
+    CameraShake,
+    PadShake,
     Hud,
     HudUnits,
     HudScale,
@@ -54,6 +56,7 @@ enum Id {
     Autorot,
     Traffic,
     ProtectEngine,
+    ManualStart,
     MenuHover,
     DebugLog,
     TestFail,
@@ -72,6 +75,7 @@ enum Id {
     HoverKey,
     TestKey,
     PracticeKey,
+    StartKey,
     ResetAll,
     kCount
 };
@@ -156,6 +160,10 @@ constexpr Item kItems[] = {
      "Swaps rolling left and right.", ""},
     {InvertYaw, "invert_yaw", "Invert pedals", Controls, Kind::Toggle, 0, 1, 1, 0, nullptr,
      "Swaps turning left and right.", ""},
+    {CameraShake, "camera_shake", "Camera vibration", Controls, Kind::Slider, 0, 2, 0.1, 1, "%",
+     "The view shakes in a vortex ring, hard turns, or when something is broken or hit.", "0 %: off."},
+    {PadShake, "gamepad_shake", "Gamepad vibration", Controls, Kind::Slider, 0, 2, 0.1, 1, "%",
+     "The same in your hands, if you fly with a gamepad.", "0 %: off."},
 
     {Hud, "hud", "Flight display", Display, Kind::Choice, 0, 2, 1, 2, "Off|Left panel|Both panels",
      "Left panel: horizon, speed, height, compass, landing guidance.", "Right panel: radar, engine, your controls."},
@@ -205,6 +213,9 @@ constexpr Item kItems[] = {
      "Warns you of other aircraft that come too close.", ""},
     {ProtectEngine, "protect_engine", "Protect the engine", Features, Kind::Toggle, 0, 1, 1, 1, nullptr,
      "Holding S on the ground can't ruin the engine (a bug of the game).", "Crashes and gunfire still count."},
+    {ManualStart, "cold_start", "Cold start", Features, Kind::Toggle, 0, 1, 1, 0, nullptr,
+     "You start the engine yourself: battery, starter, fuel, throttle. One key, see Keys.",
+     "Hold that key for a second and it starts by itself. From the next time you get in."},
     {MenuHover, "menu_hover", "Hover while in this menu", Features, Kind::Toggle, 0, 1, 1, 1, nullptr,
      "Your keys don't reach the helicopter while the menu is open.",
      "On: it brakes and waits. Off: it flies on by itself."},
@@ -250,6 +261,9 @@ constexpr Item kItems[] = {
     {PracticeKey, "practice_key", "Practise an engine failure", Keys, Kind::Key, 0, 255, 1, 0x24, nullptr,
      "In flight, 80 m up or more: the engine quits. Land, and it's repaired. Again: stops it.",
      "Enter, then press the new key. Delete: no key."},
+    {StartKey, "start_key", "Cold start", Keys, Kind::Key, 0, 255, 1, 0x21, nullptr,
+     "The next step of the cold start (Features). Held for a second: it starts by itself.",
+     "Enter, then press the new key."},
     {ResetAll, nullptr, "Reset everything", Keys, Kind::Action, 0, 0, 0, 0, "Reset",
      "All settings on all pages back to their defaults. My preset stays.", ""},
 };
@@ -375,7 +389,7 @@ inline const char* keyRefused(int vk, const Config& c, Id forItem) {
     if (vk == 0x73) return "Kerosene opens its menu with F4.";
     if (vk >= 0x74 && vk <= 0x7A) return "VODKA uses F5 to F11.";
     if (vk >= 0xC3 && vk <= 0xDA) return "Only keys on the keyboard work here.";
-    for (Id i : {MenuKey, ToggleKey, HudKey, HoverKey, TestKey, PracticeKey})
+    for (Id i : {MenuKey, ToggleKey, HudKey, HoverKey, TestKey, PracticeKey, StartKey})
         if (i != forItem && c.n(i) == vk) return "Another AVIator function already uses that key.";
     return nullptr;
 }

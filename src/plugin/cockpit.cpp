@@ -24,22 +24,28 @@ void Cockpit::enter(const fl::Heli& h, game::Ent vehicle, bool same) {
     if (!same) spool_.enter(game::yes(game::IS_ENTITY_IN_AIR, vehicle));
 }
 
-hud::Data Cockpit::tick(const fl::Sense& s, fl::V3 pos, double rest) {
+hud::Data Cockpit::tick(const fl::Sense& s, fl::V3 pos, double rest, const ColdStart& start) {
     time_ += s.dt;
     hud::Data d;
     d.pos = pos;
-    readState(d, s, rest);
+    readState(d, s, rest, start);
     const bool airborne = d.flying || s.inAir;
     findSpot(d);
     coachGlide(d, s);
     guideDown(d, s, rest, airborne);
     judgeLanding(d, s);
+    if (start.on() || (start.ready() && d.standing)) {
+        d.cue = start.cue();
+        d.note = start.note(cfg::keyName(cfg_.n(cfg::StartKey)));
+        d.cueGood = start.good();
+        d.result.clear();
+    }
     watchTraffic(d, s, airborne);
     warn(d, s, airborne);
     return d;
 }
 
-void Cockpit::readState(hud::Data& d, const fl::Sense& s, double rest) {
+void Cockpit::readState(hud::Data& d, const fl::Sense& s, double rest, const ColdStart& start) {
     d.sys = failures_.status;
     d.m = s.m;
     d.vel = s.vel;
@@ -58,7 +64,12 @@ void Cockpit::readState(hud::Data& d, const fl::Sense& s, double rest) {
         d.vrs = r.vrs;
         d.slip = r.slip;
     }
-    spool_.tick(s.dt, s.engine, s.inAir, d.flying, r.rpm);
+    if (start.on()) {  // the game only knows on and off: what the instruments show is worked out
+        spool_.rpm = start.rotor;
+        if (d.sys.temp >= 0) d.sys.temp = start.temp;
+        d.dark = !start.power();
+    } else
+        spool_.tick(s.dt, s.engine, s.inAir, d.flying, r.rpm);
     d.rpm = spool_.rpm;
     d.collective = d.flying ? pilot_.collective : 0;
     d.hover = !pilot_.holding ? 0 : pilot_.anchored() ? 2 : 1;

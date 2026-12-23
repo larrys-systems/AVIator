@@ -122,6 +122,7 @@ struct Data {
     V3 wptAt;
     double time = 0;
     int hover = 0;          // auto hover: 0 off, 1 braking or moving to your stick, 2 over its spot
+    bool dark = false;      // no electricity: nothing to see
     bool standing = false;  // on its skids, so the game has the engine: rpm is worked out, not simulated
     // Landing guidance (guide.h). wptAt.z is only meaningful with spotKnown.
     bool guided = false, spotKnown = false, over = false;

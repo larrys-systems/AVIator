@@ -10,6 +10,7 @@
 #include "game/airspace.h"
 #include "game/scanner.h"
 #include "settings/settings.h"
+#include "systems/cold_start.h"
 #include "systems/failures.h"
 
 class Cockpit {
@@ -22,7 +23,7 @@ public:
     void enter(const fl::Heli& h, game::Ent vehicle, bool same);
     void heldInPlace() { judge_.reset(); }
     // Once a frame. rest: the origin's height when it stands on its skids.
-    hud::Data tick(const fl::Sense& s, fl::V3 pos, double rest);
+    hud::Data tick(const fl::Sense& s, fl::V3 pos, double rest, const ColdStart& start);
 
 private:
     const cfg::Config& cfg_;
@@ -47,7 +48,7 @@ private:
     double time_ = 0, sinceGlide_ = 99;
     DWORD nextWaypoint_ = 0, nextLook_ = 0;
 
-    void readState(hud::Data& d, const fl::Sense& s, double rest);
+    void readState(hud::Data& d, const fl::Sense& s, double rest, const ColdStart& start);
     void findSpot(hud::Data& d);
     void coachGlide(hud::Data& d, const fl::Sense& s);
     void guideDown(hud::Data& d, const fl::Sense& s, double rest, bool airborne);

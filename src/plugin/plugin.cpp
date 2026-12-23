@@ -56,6 +56,7 @@ void Plugin::init() {
 
     scanner_.init();
     birds_.init();
+    shaker_.init();
     shots_.init();
     speaker_.load(SettingsStore::folder() + L"sounds\\");
     tank_.init(getGameVersion(), getGameBase());
@@ -81,6 +82,7 @@ void Plugin::frame() {
     runMenu();
     switches();
     if (const Ent v = drivenVehicle(); !(v == vehicle_)) changeVehicle(v);
+    if (!vehicle_.ok()) onFoot_ = true;
     if (!heli_) return;
 
     // Held in place by something else (noclip, a cutscene): leave it alone, and start fresh afterwards.
@@ -99,6 +101,8 @@ void Plugin::frame() {
         if (frozen_ > 0) --frozen_;
         pilot_.release();
         hits_.reset();
+        vibration_.reset();
+        shaker_.stop();
         wasActive_ = false;
         cockpit_.heldInPlace();
         speaker_.horn(nullptr);
@@ -114,6 +118,7 @@ void Plugin::frame() {
     else
         scanner_.off();
     testFailures(s);
+    coldStart(s);
     runSystems(s, pos);
     breakParts(s);
     followFire(s);
@@ -126,8 +131,9 @@ void Plugin::frame() {
     }
     if (pilot_.gameRotorDead || !s.rotor) s.engine = false;  // for the display and the voice
     guardEngine(s);
+    vibrate(s);
     logHover(s);
-    screen_.draw(cockpit_.tick(s, pos, rest_), scanner_.radar);
+    screen_.draw(cockpit_.tick(s, pos, rest_, cold_), scanner_.radar);
     logFlight(s, active);
 }
 
@@ -181,6 +187,7 @@ void Plugin::runMenu() {
     const double dt = std::min(0.1, (now_ - menuLast_) * 0.001);
     menuLast_ = now_;
     for (KeyQueue::Press k; keys.pop(k);) {
+        if (!k.down && k.vk == cfg_.n(cfg::StartKey)) keyDown_ = false;
         const bool menuKey = k.vk == cfg_.n(cfg::MenuKey);
         if (menu_.open) {
             if (k.down && !menu_.listening && (menuKey || k.vk == VK_F4)) {  // F4: Kerosene's menu takes over
@@ -201,6 +208,10 @@ void Plugin::runMenu() {
                 pressed_.test = true;
             else if (k.vk == cfg_.n(cfg::PracticeKey))
                 pressed_.practice = true;
+            else if (k.vk == cfg_.n(cfg::StartKey)) {
+                pressed_.start = keyDown_ = true;
+                keySince_ = now_;
+            }
         }
     }
     menuDid(menu_.tick(dt, cfg_));
@@ -250,6 +261,12 @@ void Plugin::changeVehicle(Ent vehicle) {
 
 void Plugin::leave() {
     shield(false);
+    shaker_.stop();
+    vibration_.reset();
+    halfDone_ = cold_.on() && !cold_.lit();
+    if (halfDone_ && yes(DOES_ENTITY_EXIST, vehicle_))  // off, but whoever gets in next may start it
+        call<uint64_t>(SET_VEHICLE_ENGINE_ON, vehicle_, 0, 1, 0);
+    cold_.reset();
     left_ = vehicle_;
     leftAt_ = now_;
     speaker_.hush();
@@ -274,7 +291,12 @@ void Plugin::enter() {
     saidOnBoard_ = -1;
     nextCount_ = now_;
     engineLost_ = 0;
-    cockpit_.enter(*heli_, vehicle_, same && now_ - leftAt_ <= 8000);
+    const bool turning = same && now_ - leftAt_ <= 8000;
+    cockpit_.enter(*heli_, vehicle_, turning);
+    wantCold_ = onFoot_ && (!turning || halfDone_);
+    halfDone_ = false;
+    runs_ = true;
+    shaker_.enter();
     damage_.enter(vehicle_);
     if (!same) {
         fire_.reset();
@@ -335,6 +357,75 @@ bool Plugin::sense(fl::Sense& s) {
     s.rotor = damage_.rotor;
     s.engineHealth = damage_.engineHealth(vehicle_);
     return true;
+}
+
+// Until the engine is started by hand, the game's stays off and the helicopter down.
+void Plugin::coldStart(fl::Sense& s) {
+    const bool wanted = cfg_.on(cfg::ManualStart) && cfg_.on(cfg::Enabled), was = cold_.on();
+    if (wantCold_) {
+        wantCold_ = false;
+        const bool can = canBlock_ && nativeExists(SET_VEHICLE_ENGINE_ON) && cfg_.n(cfg::StartKey);
+        if (wanted && !can) log("cold start: needs a key, and a game version that lets the engine be stopped");
+        if (wanted && can && !s.inAir && fl::len(s.vel) < 1 && s.engine && s.rotor) {
+            cold_.begin();
+            nextEngine_ = now_;
+            nextHint_ = now_ + 500;
+            log("cold start: begins");
+        }
+    }
+    if (was && !wanted) cold_.reset();
+    ColdStart::In in;
+    in.dt = s.dt;
+    in.press = pressed_.start;
+    in.hold = keyDown_ && now_ - keySince_ > 1000;
+    in.away = s.inAir && fl::len(s.vel) > 2;
+    in.fuel = failures_.fuel() > 0.01 && (s.engineHealth < 0 || s.engineHealth > 0.05);
+    const char* news = cold_.tick(in);
+    if (news) {
+        log("cold start: %s (N1 %.0f %%, temperature %.2f, the game's engine %s)", news, cold_.n1 * 100, cold_.temp,
+            s.engine ? "drives" : "doesn't drive");
+        nextHint_ = now_;
+    }
+    if (in.hold) keyDown_ = false;
+    if (cold_.lit() != runs_ || (cold_.on() && (!runs_ || !s.engine) && due(now_, nextEngine_))) {
+        runs_ = cold_.lit();
+        nextEngine_ = now_ + (runs_ ? 2000 : 250);
+        if (runs_)
+            call<uint64_t>(SET_VEHICLE_ENGINE_ON, vehicle_, 1, 0, 0);
+        else
+            call<uint64_t>(SET_VEHICLE_ENGINE_ON, vehicle_, 0, 1, 1);  // at once, and it doesn't start by itself
+    }
+    if (!cold_.on()) return;
+    if (!cold_.lit()) s.engine = false;
+    s.up = 0;
+    call<uint64_t>(DISABLE_CONTROL_ACTION, 0, FLY_UP, 1);
+    // Without a display, or before it has power, the next step comes as a message.
+    if ((cold_.power() && cfg_.n(cfg::Hud)) || !cold_.good() || !due(now_, nextHint_)) return;
+    nextHint_ = now_ + 15000;
+    const std::string key = cfg::keyName(cfg_.n(cfg::StartKey));
+    showNotification(
+        ("AVIator: " + key + ": " + cold_.cue() + (cold_.power() ? "" : ". Hold it: starts by itself")).c_str());
+}
+
+void Plugin::vibrate(const fl::Sense& s) {
+    if (!cfg_.on(cfg::Enabled)) {
+        vibration_.reset();
+        return shaker_.stop();
+    }
+    Vibration::In in;
+    in.dt = s.dt;
+    in.flying = pilot_.active;
+    in.rotor = s.rotor;
+    in.r = pilot_.model.out;
+    in.shake = s.fx.shake;
+    const fl::V3 air = s.vel - s.fx.wind;
+    in.airspeed = std::hypot(air.x, air.y);
+    in.agl = groundClearance(s);
+    in.starting = cold_.on() ? cold_.rotor : 0;
+    in.touches = pilot_.contacts;
+    in.jolt = pilot_.lastJolt;
+    const double v = vibration_.tick(in);
+    shaker_.tick(v * cfg_[cfg::CameraShake], v * cfg_[cfg::PadShake], now_);
 }
 
 // The failures you ask for. Our physics act them out; the game only knows of lost rotors and tails, see breakParts, and
@@ -473,6 +564,7 @@ void Plugin::takeHits(const fl::Sense& s, fl::V3 pos, bool bird) {
         o.what == hits::Out::Hit ? "yes" : "no, something else", lost[0], lost[1], lost[2], lost[3], now[0], now[1],
         now[2], now[3], o.broke ? sys::kFaultNames[o.broke] : "nothing broke", o.broke ? " " : ", ", o.level,
         shots_.ped, shots_.vehicle, in.explosion, in.touches);
+    if (o.what == hits::Out::Hit) vibration_.knock(0.35 + o.level * 0.5);
     if (o.broke) director.start(o.broke, o.level);
 }
 
@@ -604,7 +696,7 @@ void Plugin::followTank(const fl::Sense& s, double tank) {
     }
     // It ran dry and has fuel again: the game doesn't start the engine by itself.
     if (tank == 0) ranDry_ = true;
-    if (!ranDry_ || tank <= 0.05) return;
+    if (!ranDry_ || tank <= 0.05 || !cold_.lit()) return;
     if (yes(IS_VEHICLE_DRIVEABLE, vehicle_, 0, 0)) {
         ranDry_ = false;
         log("fuel: the engine runs again, tank %.0f %%", tank * 100);
@@ -713,8 +805,8 @@ void Plugin::logDebug(const fl::Sense& s) {
     const sys::Status& y = failures_.status;
     const fl::Effects& x = s.fx;
     log("sys hdg %.0f turn %.0f tilt %.0f | fuel %.2f (%.0f min) temp %.2f | power %.2f drive %.2f lift %.2f drag %.2f "
-        "load %.2f shake %.2f heavy %.2f%s | wind %.1f %.1f %.1f rain %.2f ice %.2f air %.3f",
+        "load %.2f shake %.2f heavy %.2f%s | wind %.1f %.1f %.1f rain %.2f ice %.2f air %.3f | felt %.2f",
         heading(s.m.f), turn_, std::acos(fl::clamp(s.m.u.z, -1, 1)) / fl::kDeg, y.fuel, y.fuelMinutes, y.temp, x.power,
         x.drive, x.lift, x.drag, x.load, x.shake, x.heavy, x.pedalsStuck ? " pedals stuck" : "", x.wind.x, x.wind.y,
-        x.wind.z, y.rain, y.ice, x.air);
+        x.wind.z, y.rain, y.ice, x.air, vibration_.level);
 }

@@ -194,6 +194,9 @@ private:
             case cfg::FuelBurn:
                 if (!c.on(cfg::Fuel) || c.gameTank) return true;
                 [[fallthrough]];
+            case cfg::CameraShake:
+            case cfg::PadShake:
+            case cfg::ManualStart:
             case cfg::MenuHover:
             case cfg::TestFail:
             case cfg::RandomFail:
