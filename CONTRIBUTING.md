@@ -35,7 +35,7 @@ powershell -ExecutionPolicy Bypass -File tools\build.ps1 -TestOnly
 
 ## Making a release
 
-Versions stay at 0.x until AVIator is stable, and their GitHub releases are marked as pre-releases.
+Versions stay at 0.x until AVIator is stable.
 
 1. Change `kVersion` in `src/version.h` and add the version to `CHANGELOG.md`.
 2. Run `tools\build.ps1`, try the build in the game, and commit.
