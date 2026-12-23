@@ -385,7 +385,8 @@ void Plugin::runSystems(fl::Sense& s, fl::V3 pos) {
     in.snow = sky_.snow;
     in.burning = fire_.burning;
     if (cfg_.on(cfg::Birds) && s.rotor && !pilot_.gameRotorDead && (s.engine || s.inAir))  // it has to turn
-        in.bird = birds_.tick(call<Ent>(PLAYER_PED_ID), pos, s.m, heli_->radius, birds::hub(heli_->radius, rest_), now_);
+        in.bird =
+            birds_.tick(call<Ent>(PLAYER_PED_ID), pos, s.m, heli_->radius, birds::hub(heli_->radius, rest_), now_);
     in.tank = tank_.read(pos, heli_->key, now_);
     if (cfg_.gameTank != (in.tank >= 0)) {
         cfg_.gameTank = in.tank >= 0;

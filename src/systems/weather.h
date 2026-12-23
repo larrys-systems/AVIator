@@ -23,7 +23,7 @@ struct In {
     double agl = 0, airspeed = 0;
     bool standing = false;                               // agl: metres to whatever is below
     double gameWind = -1, rainLevel = 0, snowLevel = 0;  // as the game gives them, -1 not known
-    bool bird = false;  // the game's own bird has just hit the rotor
+    bool bird = false;                                   // the game's own bird has just hit the rotor
 };
 struct Out {  // broke: for one tick, what a bird has broken
     fl::Effects fx;
