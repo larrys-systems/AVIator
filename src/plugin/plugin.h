@@ -9,6 +9,7 @@
 #include "flight/helis.h"
 #include "game/birds.h"
 #include "game/damage.h"
+#include "game/rotors.h"
 #include "game/scanner.h"
 #include "game/sky.h"
 #include "game/tank.h"
@@ -17,6 +18,7 @@
 #include "plugin/screen.h"
 #include "settings/settings.h"
 #include "settings/store.h"
+#include "systems/break_off.h"
 #include "systems/engine_fire.h"
 #include "systems/engine_guard.h"
 #include "systems/failures.h"
@@ -66,6 +68,7 @@ private:
     GameTank tank_;
     EngineGuard guard_;
     EngineFire fire_;
+    BreakOff breakOff_;
     FireShield shield_;
     FireProof engineProof_, tankProof_, wholeProof_;
     Speaker speaker_{cfg_};
@@ -105,7 +108,8 @@ private:
 
     float beforeFire_ = -1;  // the game's engine health when it was set on fire, -1 it wasn't
     bool toldFire_ = false, wreck_ = false;
-    bool shielded_ = false;  // we made it invincible
+    bool saidWhole_ = false;  // told you that the game doesn't tear parts off
+    bool shielded_ = false;   // we made it invincible
     int crashes_ = 0, touches_ = 0;
     DWORD nextFire_ = 0;
 
@@ -140,6 +144,7 @@ private:
     bool sense(fl::Sense& s);
     void testFailures(const fl::Sense& s);
     void runSystems(fl::Sense& s, fl::V3 pos);
+    void breakParts(const fl::Sense& s);
     void followFire(const fl::Sense& s);
     void withstandFire(bool flames);
     void shield(bool on);

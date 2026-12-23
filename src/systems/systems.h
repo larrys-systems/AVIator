@@ -3,6 +3,7 @@
 //   faults.h   which failure is on: test mode, random failures, one failure leading to another
 //   engine.h   fuel, engine temperature, fire, loss of power
 //   engine_fire.h  the game's own fire for it
+//   break_off.h    the game's own breakage for lost rotors and tails
 //   rotor.h    blades, hydraulics, pedals, gearbox
 //   weather.h  wind, rain, ice, birds
 //
@@ -21,6 +22,7 @@ enum Fault {
     None,
     TailRotor,
     WholeTail,
+    MainRotor,
     StuckPedals,
     EngineOut,
     PartialPower,
@@ -36,22 +38,12 @@ enum Fault {
     RadarOut,
     kFaults
 };
-constexpr const char* kFaultNames[] = {"Off",
-                                       "Tail rotor broken",
-                                       "Whole tail missing",
-                                       "Pedals stuck",
-                                       "Engine failure",
-                                       "Engine loses power",
-                                       "Engine overheats",
-                                       "Fuel leak",
-                                       "Engine fire",
-                                       "Damaged rotor blade",
-                                       "Hydraulics fail",
-                                       "Gearbox fails",
-                                       "Ice on the rotor",
-                                       "Bird strike",
-                                       "Displays fail",
-                                       "Radar fails"};
+constexpr const char* kFaultNames[] = {
+    "Off",           "Tail rotor broken", "Whole tail missing",  "Main rotor breaks off",
+    "Pedals stuck",  "Engine failure",    "Engine loses power",  "Engine overheats",
+    "Fuel leak",     "Engine fire",       "Damaged rotor blade", "Hydraulics fail",
+    "Gearbox fails", "Ice on the rotor",  "Bird strike",         "Displays fail",
+    "Radar fails"};
 static_assert(std::size(kFaultNames) == kFaults);
 
 // What is broken right now. level: 0 fine .. 1 as bad as it gets (faults.h lets it grow where that makes sense).

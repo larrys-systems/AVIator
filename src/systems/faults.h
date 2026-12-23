@@ -14,7 +14,8 @@ struct Kind {
 };
 constexpr Kind kKinds[] = {
     {0, false},                                      // None
-    {1, false}, {0, false}, {1, false}, {1, false},  // TailRotor, WholeTail (only ever a test), StuckPedals, EngineOut
+    {1, false}, {0, false}, {0, false},              // TailRotor, WholeTail, MainRotor (these two only ever a test)
+    {1, false}, {1, false},                          // StuckPedals, EngineOut
     {3, true},  {3, true},  {3, true},  {1, false},  // PartialPower, Overheat, FuelLeak, EngineFire
     {1, true},  {3, true},  {3, true},               // BladeDamage, Hydraulics, Gearbox
     {0, false}, {0, false},                          // Icing, BirdStrike: the weather's

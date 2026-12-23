@@ -1,4 +1,4 @@
-// Reading the running game's memory, for the two things no native tells: airspace.h and tank.h.
+// Reading the running game's memory, for what no native tells: airspace.h, birds.h, tank.h and rotors.h.
 //
 // Layout for build 1.0.2.1 (PE timestamp 1794606036), as ViceHook 0.14+ reads it (MIT, Ethan Aldrich; first seen in
 // VISE): a global points at a header (entities, stride, capacity, a word of flags per slot, mask of a used slot). In an
@@ -52,6 +52,22 @@ inline fl::V3 place(const uint8_t* b) {  // b: the kPlaceSize bytes at kPlace
     std::memcpy(f, b, sizeof f);
     std::memcpy(tile, b + sizeof f, sizeof tile);
     return {tile[0] * 32.0 + f[0], tile[1] * 32.0 + f[1], f[2]};
+}
+
+// Where one of an entity's records is, 0 if it has none. An entity's +0x9C says which records belong to it (bits 17..21:
+// 2 = vehicle, below: its row in a table of 16-bit numbers, 0xFFFF none). number: the column. size: what one has to have.
+inline uint64_t record(uint64_t image, uint64_t entity, uint32_t number, uint64_t size) {
+    uint32_t id = 0, columns = 0;
+    uint64_t table = 0, pools = 0, pool[2];  // pool: where the records are, and the size of one
+    uint16_t row = 0xFFFF;
+    if (!image || !entity || !read(entity + kRecords, &id, sizeof id) || (id & 0x3E0000) != 0x40000) return 0;
+    if (!read(image + 0xABBDFE4, &columns, sizeof columns) || columns <= number || columns > 512 ||
+        !read(image + 0xABBDFF0, &table, sizeof table) || !read(image + 0xABBE000, &pools, sizeof pools))
+        return 0;
+    if (!read(table + 2 * (uint64_t(id & 0x1FFFF) * columns + number), &row, sizeof row) || row == 0xFFFF ||
+        !read(pools + number * sizeof pool, pool, sizeof pool) || pool[1] != size)
+        return 0;
+    return pool[0] + row * pool[1];
 }
 
 // ---- a copy of the game's list of entities ----

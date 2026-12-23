@@ -138,11 +138,12 @@ struct Game {
 int main() {
     // Every failure in every helicopter: it arrives, it is shown and said, nothing explodes, and picking "off" ends all
     // of it.
-    const hud::Alert shows[sys::kFaults] = {
-        hud::Alert::None,       hud::Alert::TailRotor,   hud::Alert::TailRotor,  hud::Alert::Pedals,
-        hud::Alert::EngineOut,  hud::Alert::LowPower,    hud::Alert::EngineHot,  hud::Alert::FuelLeak,
-        hud::Alert::EngineFire, hud::Alert::RotorDamage, hud::Alert::Hydraulics, hud::Alert::Gearbox,
-        hud::Alert::Ice,        hud::Alert::BirdStrike,  hud::Alert::None,       hud::Alert::None};
+    const hud::Alert shows[sys::kFaults] = {hud::Alert::None,       hud::Alert::TailRotor,   hud::Alert::TailRotor,
+                                            hud::Alert::LowRotor,   hud::Alert::Pedals,      hud::Alert::EngineOut,
+                                            hud::Alert::LowPower,   hud::Alert::EngineHot,   hud::Alert::FuelLeak,
+                                            hud::Alert::EngineFire, hud::Alert::RotorDamage, hud::Alert::Hydraulics,
+                                            hud::Alert::Gearbox,    hud::Alert::Ice,         hud::Alert::BirdStrike,
+                                            hud::Alert::None,       hud::Alert::None};
     for (int fault = 1; fault < sys::kFaults; ++fault) {
         int shown = 0, spoke = 0, sound = 0, clean = 0, n = 0;
         for (const Heli& h : kHelis)

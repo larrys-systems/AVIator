@@ -108,6 +108,7 @@ void Plugin::frame() {
         scanner_.off();
     testFailures(s);
     runSystems(s, pos);
+    breakParts(s);
     followFire(s);
     autoHover();
     const bool active = fly(s);
@@ -265,6 +266,7 @@ void Plugin::enter() {
     damage_.enter(vehicle_);
     if (!same) {
         fire_.reset();
+        breakOff_.reset();
         beforeFire_ = -1;
         toldFire_ = wreck_ = false;
         engineProof_ = tankProof_ = wholeProof_ = {};
@@ -322,8 +324,8 @@ bool Plugin::sense(fl::Sense& s) {
     return true;
 }
 
-// The failures you ask for. Our physics act them out; the game doesn't know, so the helicopter still looks whole. Only
-// the engine fire is the game's own, see followFire.
+// The failures you ask for. Our physics act them out; the game only knows of lost rotors and tails, see breakParts, and
+// of the engine fire, see followFire.
 void Plugin::testFailures(const fl::Sense& s) {
     const bool enabled = cfg_.on(cfg::Enabled);
     if (pressed_.test && enabled)
@@ -405,6 +407,37 @@ void Plugin::runSystems(fl::Sense& s, fl::V3 pos) {
     if (failures_.engineStopped && !pilot_.active && !s.inAir && canBlock_) {
         call<uint64_t>(DISABLE_CONTROL_ACTION, 0, FLY_UP, 1);
         s.up = 0;
+    }
+}
+
+// A rotor or tail that is gone in our physics comes off the game's helicopter, too, and flies away.
+void Plugin::breakParts(const fl::Sense& s) {
+    static constexpr const char* kNames[] = {"main rotor", "tail rotor", "tail boom"};
+    BreakOff::Parts gone, broken;
+    gone.on[BreakOff::MainRotor] = failures_.rotorOff;
+    gone.on[BreakOff::TailRotor] = failures_.active.on(sys::TailRotor);
+    gone.on[BreakOff::TailBoom] = failures_.active.on(sys::WholeTail);
+    broken.on[BreakOff::MainRotor] = !damage_.rotor;
+    broken.on[BreakOff::TailRotor] = !damage_.tail;
+    broken.on[BreakOff::TailBoom] = !damage_.boom;
+    // The menu takes a test back only while it is open: nothing is repaired for that.
+    const bool hold = menu_.open && cfg_.on(cfg::Enabled) && cfg_.n(cfg::TestFail) > 0;
+    const BreakOff::Do d = breakOff_.tick(s.dt, gone, broken, pilot_.active, hold);
+    if (d.tear >= 0) {
+        const int bone = nativeExists(BREAK_OFF_PART) ? boneOf(tank_.image(), tank_.entity(), d.tear) : 0;
+        log("break: %s, bone %d, at %.1f m, %.0f m/s", kNames[d.tear], bone, s.height, fl::len(s.vel));
+        if (bone) call<uint64_t>(BREAK_OFF_PART, vehicle_, bone, 0);
+    }
+    if (d.failed >= 0) {
+        log("break: the game kept the %s on, only our physics act it out", kNames[d.failed]);
+        if (!saidWhole_) showNotification("AVIator: the game doesn't let this part come off, only the flying changes");
+        saidWhole_ = true;
+    }
+    if (d.repair && nativeExists(SET_VEHICLE_FIXED)) {
+        log("break: repaired");
+        call<uint64_t>(SET_VEHICLE_FIXED, vehicle_);
+        if (!yes(IS_VEHICLE_DRIVEABLE, vehicle_, 0, 0) && nativeExists(SET_VEHICLE_ENGINE_ON))
+            call<uint64_t>(SET_VEHICLE_ENGINE_ON, vehicle_, 1, 0, 0);
     }
 }
 

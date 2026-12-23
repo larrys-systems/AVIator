@@ -46,7 +46,7 @@ public:
             torn_ = 0;
             off_ = false;
         }
-        o.rotor = !off_;
+        o.rotor = !off_ && !a.on(sys::MainRotor);
 
         o.fx.heavy = o.part.hydraulics = clamp(a.of(sys::Hydraulics), 0, 1);
 

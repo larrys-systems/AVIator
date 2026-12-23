@@ -1,8 +1,7 @@
 // The game's own fuel tank of the helicopter you fly. The game burns it down itself, shows it beside the map and stops
 // the engine when it is empty, so there is only this one tank and ours follows it. No native reads or fills it.
 //
-// For the build memory.h knows, read from the running game on 2026-12-23: an entity's +0x9C says which records belong
-// to it (bits 17..21: 2 = vehicle, below: its row in a table of 16-bit numbers, 0xFFFF none). Number 18 is the fuel:
+// For the build memory.h knows, read from the running game on 2026-12-23: record number 18 of an entity is its fuel:
 // +0x08 the entity it belongs to, +0xD0 what the tank holds (60 in helicopters, 50 in most cars), +0xD4 what is in it.
 // Type, owner and range are checked every time, before reading and again before writing. On any other build: no tank.
 #pragma once
@@ -31,7 +30,9 @@ public:
         Fuel f;
         return record(f) ? f.level / f.holds : -1;
     }
-    bool write(double share) {  // only right after a read that worked
+    uint64_t image() const { return image_; }
+    uint64_t entity() const { return entity_; }  // its address, right after a read. 0 not found
+    bool write(double share) {                   // only right after a read that worked
         Fuel f;
         const uint64_t at = record(f);
         if (!at || !std::isfinite(share)) return false;
@@ -75,21 +76,9 @@ private:
         }
     }
     uint64_t record(Fuel& f) {  // its address, or 0
-        uint32_t id = 0, columns = 0;
-        uint64_t table = 0, pools = 0, pool[2];  // pool: where its records are, and the size of one
-        uint16_t row = 0xFFFF;
-        if (!entity_ || !memory::read(entity_ + memory::kRecords, &id, sizeof id) || (id & 0x3E0000) != 0x40000)
-            return 0;
-        if (!memory::read(image_ + 0xABBDFE4, &columns, sizeof columns) || columns <= kColumn || columns > 512 ||
-            !memory::read(image_ + 0xABBDFF0, &table, sizeof table) ||
-            !memory::read(image_ + 0xABBE000, &pools, sizeof pools))
-            return 0;
-        if (!memory::read(table + 2 * (uint64_t(id & 0x1FFFF) * columns + kColumn), &row, sizeof row) ||
-            row == 0xFFFF || !memory::read(pools + kColumn * sizeof pool, pool, sizeof pool) || pool[1] != kRecordSize)
-            return 0;
-        const uint64_t at = pool[0] + row * pool[1];
+        const uint64_t at = memory::record(image_, entity_, kColumn, kRecordSize);
         uint64_t head[2];  // its type and its owner
-        if (!memory::read(at, head, sizeof head) || head[0] != image_ + 0x6544600 || head[1] != entity_ ||
+        if (!at || !memory::read(at, head, sizeof head) || head[0] != image_ + 0x6544600 || head[1] != entity_ ||
             !memory::read(at + kFuel, &f, sizeof f))
             return 0;
         if (!std::isfinite(f.holds) || !std::isfinite(f.level) || f.holds < 1 || f.holds > 1e6f || f.level < 0 ||

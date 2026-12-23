@@ -2,6 +2,11 @@
 
 AVIator is not stable yet, so its versions start with 0. The ones up to 0.17.0 were first numbered 1.x, and up to 0.16.1 the mod was called RealHeli.
 
+## Unreleased
+
+- Lost rotors and tails are real: in the failures "Tail rotor broken" and "Whole tail missing" the part comes off the helicopter and flies away. Ending the test puts it back.
+- New failure to test: "Main rotor breaks off". A damaged blade that tears the rotor off does the same.
+
 ## 0.18.0 (2026-12-23)
 
 - Bird strikes are real: one only happens when one of the game's own birds goes through your main rotor. They no longer come at random.
