@@ -81,6 +81,11 @@ The flight model contains no game code, so the tests run without the game. See [
 
 Set `debug_log=1` (menu: Features, Flight log), fly until it happens again, and open an issue with the `[AVIator]` lines from `ViceHook.log`.
 
+## Mod pages
+
+- [LibertyCity (larrys-systems)](https://libertycity.net/user/larrys-systems/)
+- [gta6-mods.fr](https://gta6-mods.fr/aviator-realistic-helicopter-physics-engine-tcas-failures/)
+
 ## Credits
 
 ViceHook by Ethan Aldrich makes this possible. See [THIRD_PARTY.md](THIRD_PARTY.md).
