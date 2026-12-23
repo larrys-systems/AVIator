@@ -598,8 +598,8 @@ int main() {
         check(!missing, "every clip has its wav, missing", missing);
         for (int i = 1; i < kAlerts; ++i) {
             const Alert a = Alert(i);
-            if (a == Alert::Lower || a == Alert::Climb || a == Alert::Descend || a == Alert::Traffic ||
-                a == Alert::TailSpin)  // others speak for these; the last is only shown
+            if (a == Alert::Lower || a == Alert::Climb || a == Alert::Descend ||
+                a == Alert::Traffic)  // others speak for these
                 continue;
             guide::Voice v;
             guide::Guide g;

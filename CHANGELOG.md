@@ -10,7 +10,7 @@ AVIator is not stable yet, so its versions start with 0. The ones up to 0.17.0 w
 - Passengers have a weight, 90 kg each: a full cabin climbs more slowly and answers later
 - Engine failures are easier to survive with the simple W and S: S lowers the collective all the way, and with both released it gives way by itself while the rotor is slow
 - Thin air at height: the higher you are above the sea, the less lift and engine power there is, so every helicopter has a ceiling (`thin_air`, 1 = like real)
-- Loss of tail rotor effectiveness: slow, at high power and with the wind from the left, the nose can start to spin right. Left pedal, less power or more speed stop it (`tail_spin`)
+- Loss of tail rotor effectiveness: slow, at high power and with the wind from the left, the nose can start to spin right. Left pedal, less power or more speed stop it, and the voice says "Left pedal" (`tail_spin`)
 
 ## 0.18.0 (2026-12-23)
 

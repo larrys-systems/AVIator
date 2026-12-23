@@ -262,8 +262,7 @@ public:
              bool busy, bool anew = false) {
         if (anew) next_[int(a)] = 0;
         if (a == hud::Alert::Lower || a == hud::Alert::Climb || a == hud::Alert::Descend || a == hud::Alert::Traffic)
-            a = hud::Alert::None;                             // traffic.h and autorot.h speak for themselves
-        if (a == hud::Alert::TailSpin) a = hud::Alert::None;  // only shown
+            a = hud::Alert::None;  // traffic.h and autorot.h speak for themselves
         t_ += dt;
         sinceCue_ += dt;
         quiet_ = busy ? 0 : quiet_ + dt;
@@ -277,10 +276,12 @@ public:
         if (a != hud::Alert::None) {
             double& next = next_[int(a)];
             if (t_ >= next && !(busy && hud::lasting(a))) {
-                next = t_ + (hud::lasting(a)                                                               ? kRemind
-                             : a == hud::Alert::PullUp                                                     ? 1.3
-                             : a == hud::Alert::Sink || a == hud::Alert::Obstacle || a == hud::Alert::Bank ? 3.5
-                                                                                                           : 8);
+                next = t_ + (hud::lasting(a)           ? kRemind
+                             : a == hud::Alert::PullUp ? 1.3
+                             : a == hud::Alert::Sink || a == hud::Alert::Obstacle || a == hud::Alert::Bank ||
+                                     a == hud::Alert::TailSpin
+                                 ? 3.5
+                                 : 8);
                 waiting_ = -1;
                 // The chime only announces it. Repeats leave it out, so that they don't talk over the glide.
                 const bool first = t_ >= chimeNext_[int(a)];
@@ -395,6 +396,7 @@ private:
             case A::Obstacle: return "obstacle";
             case A::Sink: return "sink_rate";
             case A::Bank: return "bank_angle";
+            case A::TailSpin: return "left_pedal";
             case A::Overspeed: return "overspeed";
             case A::EngineFire: return "engine_fire";
             case A::FuelOut: return "fuel_out";
@@ -420,6 +422,7 @@ constexpr const char* kClips[] = {"pull_up",
                                   "obstacle",
                                   "sink_rate",
                                   "bank_angle",
+                                  "left_pedal",
                                   "overspeed",
                                   "h1",
                                   "h2",
