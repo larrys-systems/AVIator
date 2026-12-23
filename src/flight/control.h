@@ -194,9 +194,10 @@ public:
         // Could auto hover work with what is broken? Not without pedals, hardly any hydraulics, or the power to stand
         // still.
         const double power = s.fx.power * s.fx.drive;
-        weak_ = power < 1 || s.fx.lift < 1 || s.fx.load > 1;
+        weak_ = power < 1 || s.fx.lift < 1;
         able_ = !s.fx.pedalsStuck && s.fx.heavy <= 0.7 &&
-                (!weak_ || (power > 0.4 && power * h_.power * tune.power > 1.04 * Model::toHover(s.fx)));
+                ((!weak_ && s.fx.load <= 1) ||
+                 (power > 0.4 && power * h_.power * tune.power > 1.04 * Model::toHover(s.fx)));
         if (holding && !canHold()) hold(false);
         Controls c;
         // Keys are on or off, a hand isn't: every input gets a short travel time.

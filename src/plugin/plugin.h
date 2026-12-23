@@ -109,6 +109,8 @@ private:
     double down_ = 0;  // seconds on the ground after a practice
     bool ranDry_ = false, saidNoFill_ = false;
     DWORD nextStart_ = 0;
+    int passengers_ = 0, saidOnBoard_ = -1;  // saidOnBoard_: what the game said last, -1 not asked yet
+    DWORD nextCount_ = 0;
 
     float beforeFire_ = -1;  // the game's engine health when it was set on fire, -1 it wasn't
     bool toldFire_ = false, wreck_ = false;
@@ -150,6 +152,7 @@ private:
     void runSystems(fl::Sense& s, fl::V3 pos);
     void takeHits(const fl::Sense& s, fl::V3 pos, bool bird);
     void breakParts(const fl::Sense& s);
+    void countPassengers();
     void followFire(const fl::Sense& s);
     void withstandFire(bool flames);
     void shield(bool on);

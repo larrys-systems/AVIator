@@ -269,6 +269,9 @@ void Plugin::enter() {
     tank_.reset();
     guard_.reset();
     ranDry_ = false;
+    passengers_ = 0;
+    saidOnBoard_ = -1;
+    nextCount_ = now_;
     engineLost_ = 0;
     cockpit_.enter(*heli_, vehicle_, same && now_ - leftAt_ <= 8000);
     damage_.enter(vehicle_);
@@ -380,6 +383,23 @@ void Plugin::testFailures(const fl::Sense& s) {
                               : "AVIator test over: everything is repaired");
 }
 
+// Twice a second. Nobody on board if the game doesn't tell.
+void Plugin::countPassengers() {
+    if (!due(now_, nextCount_)) return;
+    nextCount_ = now_ + 500;
+    if (!nativeExists(GET_VEHICLE_NUMBER_OF_PASSENGERS) || !nativeExists(GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS)) return;
+    const int total = call<int>(GET_VEHICLE_NUMBER_OF_PASSENGERS, vehicle_),
+              seats = total > 0 ? std::min(call<int>(GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS, vehicle_), Cabin::kMost) : 0;
+    int seated = 0;  // whether the total has the pilot in it isn't known, so the seats decide. Theirs is -1
+    for (int i = 0; i < seats; ++i) seated += call<Ent>(GET_PED_IN_VEHICLE_SEAT, vehicle_, i).ok();
+    const int people = Cabin::count(total, seated);
+    if (people != passengers_ || total != saidOnBoard_)
+        log("cabin: %d passengers, %.0f kg (the game says %d on board, %d of %d seats taken)", people,
+            people * Cabin::kPerson, total, seated, seats);
+    passengers_ = people;
+    saidOnBoard_ = total;
+}
+
 // Fuel, heat, weather and failures: what they make of the helicopter this frame.
 void Plugin::runSystems(fl::Sense& s, fl::V3 pos) {
     sky_.read(now_);
@@ -397,6 +417,8 @@ void Plugin::runSystems(fl::Sense& s, fl::V3 pos) {
     in.rain = sky_.rain;
     in.snow = sky_.snow;
     in.burning = fire_.burning;
+    countPassengers();
+    in.passengers = passengers_;
     if (cfg_.on(cfg::Birds) && s.rotor && !pilot_.gameRotorDead && (s.engine || s.inAir))  // it has to turn
         in.bird =
             birds_.tick(call<Ent>(PLAYER_PED_ID), pos, s.m, heli_->radius, birds::hub(heli_->radius, rest_), now_);

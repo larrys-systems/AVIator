@@ -2,6 +2,7 @@
 // No game code: plugin/plugin.cpp hands over what the game says, tests/failures_test.cpp makes it up.
 #pragma once
 #include "flight/control.h"
+#include "systems/cabin.h"
 #include "systems/engine.h"
 #include "systems/faults.h"
 #include "systems/rotor.h"
@@ -25,6 +26,7 @@ public:
         engine_.enter(h, fuel);
         rotor_.reset();
         sky_.reset();
+        cabin_.reset();
         director.reset();
         active = {};
         status = {};
@@ -54,6 +56,7 @@ public:
         bool bird = false;     // one has just hit the rotor
         double tank = -1;      // the game's own fuel tank, 0..1, -1 unknown
         bool burning = false;  // the game says it is on fire
+        int passengers = 0;
     };
     // Changes what the pilot is told about the helicopter (s), before Pilot::tick. r: what the model said last frame.
     void tick(fl::Sense& s, const In& in, const fl::Readout& r, const hud::Radar& radar) {
@@ -126,6 +129,7 @@ public:
         fl::mix(s.fx, sky.fx);
         fl::mix(s.fx, rot.fx);
         fl::mix(s.fx, motor.fx);
+        s.fx.load += cabin_.tick(s.dt, in.passengers, h_);
         if (engineStopped) s.engine = false;
         if (rotorOff) s.rotor = false;
         if (active.on(sys::TailRotor) || active.on(sys::WholeTail)) s.tailRotor = false;
@@ -140,6 +144,7 @@ private:
     eng::Engine engine_;
     rotor::Faults rotor_;
     wx::Weather sky_;
+    Cabin cabin_;
     fl::V3 wind_;
     bool idle_ = false;
 };
