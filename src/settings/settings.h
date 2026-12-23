@@ -63,6 +63,7 @@ enum Id {
     Wind,
     Rain,
     Birds,
+    BattleDamage,
     MenuKey,
     ToggleKey,
     HudKey,
@@ -224,6 +225,9 @@ constexpr Item kItems[] = {
     {Rain, "rain_ice", "Rain and ice", Failures, Kind::Toggle, 0, 1, 1, 1, nullptr, "Rain and ice cost lift.", ""},
     {Birds, "birds", "Birds", Failures, Kind::Toggle, 0, 1, 1, 1, nullptr,
      "A bird that flies into your rotor can break something.", ""},
+    {BattleDamage, "battle_damage", "Battle damage", Failures, Kind::Toggle, 0, 1, 1, 1, nullptr,
+     "Gunfire and explosions that hit the helicopter can break something.",
+     "The harder the hit, the likelier. Land and stand still for 8 seconds: that repairs it."},
 
     {MenuKey, "menu_key", "This menu", Keys, Kind::Key, 0, 255, 1, 0x70, nullptr, "Enter, then press the new key.", ""},
     {ToggleKey, "toggle_key", "AVIator physics on / off", Keys, Kind::Key, 0, 255, 1, 0x72, nullptr,

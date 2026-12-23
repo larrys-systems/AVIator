@@ -201,7 +201,8 @@ private:
             case cfg::Heat:
             case cfg::Wind:
             case cfg::Rain:
-            case cfg::Birds: return !c.on(cfg::Enabled);
+            case cfg::Birds:
+            case cfg::BattleDamage: return !c.on(cfg::Enabled);
             default: return false;
         }
     }

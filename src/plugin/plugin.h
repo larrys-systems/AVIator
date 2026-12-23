@@ -11,6 +11,7 @@
 #include "game/damage.h"
 #include "game/rotors.h"
 #include "game/scanner.h"
+#include "game/shots.h"
 #include "game/sky.h"
 #include "game/tank.h"
 #include "game/vicehook.h"
@@ -22,6 +23,7 @@
 #include "systems/engine_fire.h"
 #include "systems/engine_guard.h"
 #include "systems/failures.h"
+#include "systems/hits.h"
 
 // Key presses from ViceHook's keyboard handler, which may run on another thread, to the plugin's frame.
 class KeyQueue {
@@ -65,6 +67,8 @@ private:
     game::Damage damage_;
     game::Sky sky_;
     game::BirdWatch birds_;
+    game::Shots shots_;
+    hits::Hits hits_{GetTickCount64()};
     GameTank tank_;
     EngineGuard guard_;
     EngineFire fire_;
@@ -111,7 +115,7 @@ private:
     bool saidWhole_ = false;  // told you that the game doesn't tear parts off
     bool shielded_ = false;   // we made it invincible
     int crashes_ = 0, touches_ = 0;
-    DWORD nextFire_ = 0;
+    DWORD nextFire_ = 0, nextLoss_ = 0;
 
     // ---- the menu ----
     DWORD menuLast_ = 0, blockUntil_ = 0;
@@ -144,6 +148,7 @@ private:
     bool sense(fl::Sense& s);
     void testFailures(const fl::Sense& s);
     void runSystems(fl::Sense& s, fl::V3 pos);
+    void takeHits(const fl::Sense& s, fl::V3 pos, bool bird);
     void breakParts(const fl::Sense& s);
     void followFire(const fl::Sense& s);
     void withstandFire(bool flames);

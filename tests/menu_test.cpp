@@ -253,7 +253,7 @@ int main() {
         off1.v[cfg::Enabled] = 0;
         off2.v[cfg::Fuel] = 0;
         int wrongInk = 0;
-        for (int i = cfg::TestFail; i <= cfg::Birds; ++i)
+        for (int i = cfg::TestFail; i <= cfg::BattleDamage; ++i)
             wrongInk +=
                 !pale(off1, cfg::Id(i)) + pale(d, cfg::Id(i)) + (pale(off2, cfg::Id(i)) != (i == cfg::FuelBurn));
         check(!wrongInk, "pale: failures without the physics, fuel use without fuel", wrongInk);

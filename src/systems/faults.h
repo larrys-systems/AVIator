@@ -34,6 +34,7 @@ public:
     void allow(Fault f, bool can) {
         if (valid(f)) barred_[f] = !can;
     }
+    bool allowed(Fault f) const { return valid(f) && !barred_[f]; }
 
     // Once a frame. flying: in the air. standing: at rest on the ground. picked: the failure to test, 0 none.
     sys::Active tick(double dt, bool flying, bool standing, int picked, int randomness) {

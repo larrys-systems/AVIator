@@ -6,6 +6,7 @@
 //   break_off.h    the game's own breakage for lost rotors and tails
 //   rotor.h    blades, hydraulics, pedals, gearbox
 //   weather.h  wind, rain, ice, birds
+//   hits.h     what gunfire and explosions break
 //
 // faults.h gives out sys::Active. The other three turn that and the state of the flight into fl::Effects, which
 // flight/flight.h flies with, and sys::Status, which the display and the voice tell you about.

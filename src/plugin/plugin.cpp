@@ -56,6 +56,7 @@ void Plugin::init() {
 
     scanner_.init();
     birds_.init();
+    shots_.init();
     speaker_.load(SettingsStore::folder() + L"sounds\\");
     tank_.init(getGameVersion(), getGameBase());
     cockpit_.init();
@@ -97,6 +98,7 @@ void Plugin::frame() {
     if (frozen_ > 0 || wreck) {
         if (frozen_ > 0) --frozen_;
         pilot_.release();
+        hits_.reset();
         wasActive_ = false;
         cockpit_.heldInPlace();
         speaker_.horn(nullptr);
@@ -262,6 +264,7 @@ void Plugin::enter() {
     pilot_.enter(*heli_);
     scanner_.reset();
     birds_.reset();
+    hits_.reset();
     rest_ = 1.5;
     tank_.reset();
     guard_.reset();
@@ -380,7 +383,10 @@ void Plugin::testFailures(const fl::Sense& s) {
 // Fuel, heat, weather and failures: what they make of the helicopter this frame.
 void Plugin::runSystems(fl::Sense& s, fl::V3 pos) {
     sky_.read(now_);
-    if (!cfg_.on(cfg::Enabled)) return failures_.off();
+    if (!cfg_.on(cfg::Enabled)) {
+        hits_.reset();
+        return failures_.off();
+    }
     Failures::In in;
     in.pos = pos;
     in.agl = std::max(0.0, std::min(s.height, scanner_.below >= 0 ? scanner_.below : 1e9) - rest_);
@@ -394,6 +400,7 @@ void Plugin::runSystems(fl::Sense& s, fl::V3 pos) {
     if (cfg_.on(cfg::Birds) && s.rotor && !pilot_.gameRotorDead && (s.engine || s.inAir))  // it has to turn
         in.bird =
             birds_.tick(call<Ent>(PLAYER_PED_ID), pos, s.m, heli_->radius, birds::hub(heli_->radius, rest_), now_);
+    takeHits(s, pos, in.bird);
     in.tank = tank_.read(pos, heli_->key, now_);
     if (cfg_.gameTank != (in.tank >= 0)) {
         cfg_.gameTank = in.tank >= 0;
@@ -413,6 +420,35 @@ void Plugin::runSystems(fl::Sense& s, fl::V3 pos) {
         call<uint64_t>(DISABLE_CONTROL_ACTION, 0, FLY_UP, 1);
         s.up = 0;
     }
+}
+
+// Gunfire and explosions break something, now and then. While it can't be damaged, nothing gets through.
+void Plugin::takeHits(const fl::Sense& s, fl::V3 pos, bool bird) {
+    if (!cfg_.on(cfg::BattleDamage)) return hits_.reset();
+    hits::In in;
+    in.dt = s.dt;
+    in.bird = bird;
+    in.touches = pilot_.contacts;
+    in.immune = shielded_;
+    in.burning = yes(IS_ENTITY_ON_FIRE, vehicle_);
+    shots_.read(vehicle_, pos, pilot_.active, in);
+    faults::Director& director = failures_.director;
+    const hits::Out o = hits_.tick(in, failures_.active, [&](sys::Fault f) {
+        return director.allowed(f) && (f != sys::TailRotor || damage_.tail);
+    });
+    if (o.what == hits::Out::Nothing) return;
+    if (o.what == hits::Out::Other) {  // a slow loss would fill the log
+        if (o.loss < 0.005 || !due(now_, nextLoss_)) return;
+        nextLoss_ = now_ + 500;
+    }
+    const auto& lost = o.lost.of;
+    const auto& now = in.health.of;
+    log("hit: %s, lost engine %.3f tank %.3f body %.3f whole %.3f, now %.3f %.3f %.3f %.3f | %s%s%.2f | ped %d vehicle "
+        "%d explosion %d touches %d",
+        o.what == hits::Out::Hit ? "yes" : "no, something else", lost[0], lost[1], lost[2], lost[3], now[0], now[1],
+        now[2], now[3], o.broke ? sys::kFaultNames[o.broke] : "nothing broke", o.broke ? " " : ", ", o.level,
+        shots_.ped, shots_.vehicle, in.explosion, in.touches);
+    if (o.broke) director.start(o.broke, o.level);
 }
 
 // A rotor or tail that is gone in our physics comes off the game's helicopter, too, and flies away.
