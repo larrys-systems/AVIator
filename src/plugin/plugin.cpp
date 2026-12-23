@@ -404,9 +404,11 @@ bool Plugin::sense(fl::Sense& s) {
     const double dead = cfg_[cfg::Deadzone];
     const auto sign = [&](cfg::Id inverted) { return cfg_.on(inverted) ? -1 : 1; };
     pad::Axes in;
-    if (cfg_.on(cfg::PadRead) && inUse_.pad)
-        in = pad::axes(pad_.now, dead, cfg_[cfg::PadCurve]);
-    else {
+    if (cfg_.on(cfg::PadRead) && inUse_.pad) {
+        const bool stick = cfg_.on(cfg::PadPedals);
+        in = pad::axes(pad_.now, dead, cfg_[cfg::PadCurve], stick);
+        if (stick && cfg_.on(cfg::Enabled)) pad_.holdRightStick();
+    } else {
         in.up = control(FLY_UP, dead);
         in.down = control(FLY_DOWN, dead);
         in.pitch = control(FLY_PITCH, dead);  // stick forward reads -1: nose down

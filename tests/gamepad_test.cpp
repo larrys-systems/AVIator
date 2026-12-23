@@ -59,6 +59,17 @@ int main() {
     t.buttons = kBoth;
     check(axes(t, 0, 0).yaw == 0, "both: no pedal", 0);
 
+    State r;
+    r.rx = 32767;
+    check(axes(r, 0.08, 0).yaw == 0, "right stick: only the camera, normally", 0);
+    check(axes(r, 0.08, 0, true).yaw == -1, "  as pedals: right turns the nose right", -1);
+    r.rx = -16384;
+    a = axes(r, 0.08, 0, true);
+    check(a.yaw > 0.3 && a.yaw < 0.6, "  half way left: some left pedal", a.yaw);
+    r.rx = 3000;
+    r.buttons = LB;
+    check(axes(r, 0.08, 0, true).yaw == 0, "  then LB is no pedal, and a resting stick isn't either", 0);
+
     std::printf("-- gamepad or keyboard\n");
     InUse u;
     u.tick(stick(0.3, 0));

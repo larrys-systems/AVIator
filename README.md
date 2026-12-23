@@ -62,7 +62,7 @@ You can change all of them in the menu. On the keyboard the helicopter flies wit
 |---|---|
 | Left stick | Tilt: nose and roll |
 | Right / left trigger | Climb / sink, or the power lever up / down |
-| LB / RB | Pedals: nose left / right |
+| LB / RB | Pedals: nose left / right. Or the right stick, if you set "Pedals" to it |
 | LB + RB, then A | Auto hover on or off |
 | LB + RB, then d-pad up | Next step of the cold start. Hold it: starts by itself |
 | LB + RB, then d-pad right | Flight display |
@@ -70,7 +70,7 @@ You can change all of them in the menu. On the keyboard the helicopter flies wit
 
 Hold LB and RB first, then press the button. Together they are no pedal at all, and the game doesn't see the third button. You can change the buttons and the feel of the stick on the menu page PAD. On a PlayStation pad, LB and RB are L1 and R1, and A is cross.
 
-AVIator follows what you used last, gamepad or keyboard. It can read every pad that ViceHook reads. If the sticks do something wrong, set "Read the gamepad" to "Through the game".
+AVIator follows what you used last, gamepad or keyboard. It can read every pad that ViceHook reads. With the pedals on the right stick, the camera turns with it unless you have ViceHook 0.31 or newer. If the sticks do something wrong, set "Read the gamepad" to "Through the game".
 
 ## Handling
 

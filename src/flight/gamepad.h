@@ -35,21 +35,28 @@ struct Axes {  // signs as in fl::Sense
 };
 
 // deadzone: on top of the slack every stick has. curve: 0 straight, 1 very fine in the middle. Full stays full.
-inline Axes axes(const State& s, double deadzone, double curve) {
+// stickPedals: the right stick turns the nose, by how far it is pushed, instead of LB and RB.
+inline Axes axes(const State& s, double deadzone, double curve, bool stickPedals = false) {
     constexpr double kSlack = 0.08, kFull = 0.96;
     const auto part = [](double v, double from) { return fl::clamp((v - from) / (kFull - from), 0, 1); };
     Axes a;
     // Both directions together, so a stick pushed forward doesn't lose the little it leans to the side.
     const double x = std::max(s.lx / 32767.0, -1.0), y = std::max(s.ly / 32767.0, -1.0), out = std::hypot(x, y);
-    double k = part(out, kSlack + fl::clamp(deadzone, 0, 0.5));
-    k *= 1 - curve + curve * k * k;
+    const auto travel = [&](double v) {
+        const double k = part(v, kSlack + fl::clamp(deadzone, 0, 0.5));
+        return k * (1 - curve + curve * k * k);
+    };
+    const double k = travel(out);
     if (k > 0) {
         a.roll = x / out * k;
         a.pitch = -y / out * k;  // stick forward: nose down
     }
     a.up = part(s.rt / 255.0, 0.05);
     a.down = part(s.lt / 255.0, 0.05);
-    a.yaw = ((s.buttons & LB) ? 1 : 0) - ((s.buttons & RB) ? 1 : 0);
+    if (stickPedals)
+        a.yaw = (s.rx < 0 ? 1 : -1) * travel(std::fabs(s.rx / 32767.0));
+    else
+        a.yaw = ((s.buttons & LB) ? 1 : 0) - ((s.buttons & RB) ? 1 : 0);
     return a;
 }
 

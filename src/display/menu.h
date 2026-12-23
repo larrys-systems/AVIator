@@ -184,6 +184,7 @@ private:
             if (i == p && i != cfg::Enabled && !c.on(cfg::Enabled)) return true;
         switch (i) {
             case cfg::LeverSpeed: return !c.on(cfg::Collective);
+            case cfg::PadPedals:
             case cfg::PadCurve: return !c.on(cfg::PadRead);
             case cfg::HudScale:
             case cfg::HudShade:
