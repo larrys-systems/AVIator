@@ -86,3 +86,7 @@ Set `debug_log=1` (menu: Features, Flight log), fly until it happens again, and 
 ViceHook by Ethan Aldrich makes this possible. See [THIRD_PARTY.md](THIRD_PARTY.md).
 
 AVIator is an unofficial fan project. It is not affiliated with or endorsed by Rockstar Games or Take-Two Interactive, and it contains no game files.
+
+## Licence
+
+AVIator is under the [MIT licence](LICENSE). The spoken callouts in `sounds/` were made with a Windows text-to-speech voice, so the MIT licence may not cover them. [THIRD_PARTY.md](THIRD_PARTY.md) lists the code from others.
