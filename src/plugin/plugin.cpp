@@ -86,7 +86,12 @@ void Plugin::frame() {
     if (yes(IS_ENTITY_FROZEN, vehicle_)) frozen_ = 15;
     const bool wreck = yes(IS_ENTITY_DEAD, vehicle_);
     if (wreck != wreck_) log("the game says the helicopter is %s", wreck ? "a wreck" : "whole again");
-    if (wreck && !wreck_ && shielded_) noFire("the game blew it up all the same");
+    if (wreck && !wreck_)
+        log("wreck: shield %s, on fire %d, health: engine %.3f, body %.3f, fuel tank %.3f, whole %d",
+            shielded_ ? "up" : "down", yes(IS_ENTITY_ON_FIRE, vehicle_),
+            call<float>(GET_VEHICLE_ENGINE_HEALTH, vehicle_), call<float>(GET_VEHICLE_BODY_HEALTH, vehicle_),
+            call<float>(GET_VEHICLE_PETROL_TANK_HEALTH, vehicle_), call<int>(GET_ENTITY_HEALTH, vehicle_));
+    if (wreck && !wreck_ && shielded_ && fire_.burning) noFire("the game blew it up all the same");
     if (wreck) shield(false);
     wreck_ = wreck;
     if (frozen_ > 0 || wreck) {
@@ -426,7 +431,9 @@ void Plugin::breakParts(const fl::Sense& s) {
     if (d.tear >= 0) {
         const int bone = nativeExists(BREAK_OFF_PART) ? boneOf(tank_.image(), tank_.entity(), d.tear) : 0;
         log("break: %s, bone %d, at %.1f m, %.0f m/s", kNames[d.tear], bone, s.height, fl::len(s.vel));
+        shield(d.shieldFirst && bone);
         if (bone) call<uint64_t>(BREAK_OFF_PART, vehicle_, bone, 0);
+        shield(bone != 0);
     }
     if (d.failed >= 0) {
         log("break: the game kept the %s on, only our physics act it out", kNames[d.failed]);
@@ -485,7 +492,7 @@ void Plugin::shield(bool on) {
     if (on && nativeExists(GET_ENTITY_CAN_BE_DAMAGED) && !yes(GET_ENTITY_CAN_BE_DAMAGED, vehicle_))
         return;  // somebody else's doing, and theirs to end
     shielded_ = on;
-    log("fire: the helicopter %s be damaged", on ? "can't" : "can");
+    log("the helicopter %s be damaged", on ? "can't" : "can");
     call<uint64_t>(SET_ENTITY_INVINCIBLE, vehicle_, on ? 1 : 0);
 }
 
@@ -495,7 +502,8 @@ void Plugin::withstandFire(bool flames) {
         if (pilot_.lastJolt > 4) ++crashes_;
     }
     shield_.tick(flames, crashes_);
-    shield(shield_.up);
+    const bool torn = breakOff_.shield(crashes_);
+    shield(shield_.up || torn);
     const auto has = [](uint64_t get, uint64_t set) { return nativeExists(get) && nativeExists(set); };
     float engine = -1, tank = -1, whole = -1;
     if (has(GET_VEHICLE_ENGINE_HEALTH, SET_VEHICLE_ENGINE_HEALTH)) {

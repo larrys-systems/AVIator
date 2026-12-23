@@ -12,16 +12,27 @@ public:
     struct Do {  // what to ask the game for: tear off this part (-1 none), repair. failed: it never came off (-1 none)
         int tear = -1, failed = -1;
         bool repair = false;
+        bool shieldFirst = true;  // for tear: make it invincible before, not only right after
     };
 
     void reset() { *this = {}; }  // another helicopter
     bool ours(Part p) const { return ours_.on[p]; }
+
+    // The game calls a helicopter that loses a rotor or its tail a wreck on the next frame, and leaves nothing to fly
+    // (seen on 2026-12-23). So it can't be damaged from the moment something comes off until you crash. crashes: how
+    // many there were so far, in any flight. The jolt of the part that comes off isn't one.
+    bool shield(int crashes) {
+        const bool lost = ours_.on[MainRotor] || ours_.on[TailRotor] || ours_.on[TailBoom] || since_ < kAgain;
+        if (!lost || since_ < 1) seen_ = crashes;
+        return lost && crashes == seen_;
+    }
 
     // Once a frame. gone: what the failures say is gone. broken: what the game says is.
     // flying: nothing is torn off a helicopter standing on the ground. hold: no repair now, the menu is open.
     Do tick(double dt, const Parts& gone, const Parts& broken, bool flying, bool hold) {
         Do d;
         wait_ -= dt;
+        since_ += dt;
         // The boom takes the tail rotor with it: that is ours as well then, and not torn off a second time.
         const bool wholeTail = gone.on[TailBoom] && !gaveUp_.on[TailBoom];
         bool repair = false;
@@ -46,8 +57,12 @@ public:
             }
             ++tries_[p];
             d.tear = p;
+            d.shieldFirst = tries_[p] != 2;  // in case the game keeps an invincible helicopter whole
         }
-        if (d.tear >= 0) wait_ = kAgain;
+        if (d.tear >= 0) {
+            wait_ = kAgain;
+            since_ = 0;
+        }
         if (!repair) repairs_ = 0;
         // A repair mends everything, so it goes on asking only for a while, in case the game can't.
         if (repair && !hold && wait_ <= 0 && repairs_ < kTries) {
@@ -63,5 +78,6 @@ private:
     static constexpr int kTries = 3;
     Parts ours_, gaveUp_;  // ours_: broken because a failure wanted it, not in a crash
     int tries_[kParts] = {}, repairs_ = 0;
-    double wait_ = 0;
+    double wait_ = 0, since_ = 99;  // since_: seconds since something was torn off
+    int seen_ = 0;
 };

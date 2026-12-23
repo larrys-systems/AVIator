@@ -97,6 +97,26 @@ int main() {
         g.run(30);
         check(g.repairs == 3, "a repair that doesn't work is given up", g.repairs);
     }
+    {  // invincible from the moment it comes off until a crash
+        Game g;
+        check(!g.b.shield(4), "whole: no shield", 0);
+        g.gone.on[B::TailRotor] = true;
+        g.run(0.02);
+        check(g.b.shield(4), "torn off: shielded at once", 1);
+        g.run(0.3);
+        check(g.b.shield(5), "  the jolt of the part doesn't end it", 1);
+        g.run(5);
+        check(g.b.shield(5), "  still there later", 1);
+        check(!g.b.shield(6), "  a crash ends it", 0);
+        g.run(5);
+        check(!g.b.shield(6), "  for good", 0);
+        g.gone = {};
+        g.run(5);
+        check(!g.b.shield(6), "  repaired: none", 0);
+        g.gone.on[B::MainRotor] = true;
+        g.run(2);
+        check(g.b.shield(6), "  the next part starts anew", 1);
+    }
     {  // from one test straight to the next, in the menu
         Game g;
         g.gone.on[B::MainRotor] = true;
