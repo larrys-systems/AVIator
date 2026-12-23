@@ -9,6 +9,7 @@
 #include "flight/helis.h"
 #include "game/birds.h"
 #include "game/damage.h"
+#include "game/pad.h"
 #include "game/rotors.h"
 #include "game/scanner.h"
 #include "game/shaker.h"
@@ -81,6 +82,9 @@ private:
     FireProof engineProof_, tankProof_, wholeProof_;
     Vibration vibration_;
     game::Shaker shaker_;
+    game::PadReader pad_;
+    pad::InUse inUse_;
+    pad::Combo combo_;
     ColdStart cold_;
     LeftRunning leftRunning_;
     Speaker speaker_{cfg_};
@@ -143,6 +147,8 @@ private:
 
     // ---- the menu ----
     DWORD menuLast_ = 0, blockUntil_ = 0;
+    uint16_t padWas_ = 0;                       // the buttons, last frame
+    bool padHold_ = false;                      // keyDown_ is the gamepad's
     bool menuHover_ = false, menuWas_ = false;  // menuHover_: it hovers only because the menu is open
 
     // ---- for the log ----
@@ -162,6 +168,9 @@ private:
     void applySettings();
     void menuDid(const menu::Did& d);
     void runMenu();
+    void readPad();
+    void key(int vk, bool down);
+    void doJob(cfg::Id key);
     void switches();
 
     game::Ent drivenVehicle() const;

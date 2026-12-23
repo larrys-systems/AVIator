@@ -58,6 +58,7 @@ void Plugin::init() {
     scanner_.init();
     birds_.init();
     shaker_.init();
+    pad_.init();
     shots_.init();
     speaker_.load(SettingsStore::folder() + L"sounds\\");
     tank_.init(getGameVersion(), getGameBase());
@@ -189,42 +190,87 @@ void Plugin::menuDid(const menu::Did& d) {
     if (d.closed && store_.pending()) store_.save();
 }
 
-// While the menu is open the keyboard is its own.
+// While the menu is open the keyboard is its own, and of the gamepad the buttons.
 void Plugin::runMenu() {
     const double dt = std::min(0.1, (now_ - menuLast_) * 0.001);
     menuLast_ = now_;
+    pad_.tick();
     for (KeyQueue::Press k; keys.pop(k);) {
-        if (!k.down && k.vk == cfg_.n(cfg::StartKey)) keyDown_ = false;
-        const bool menuKey = k.vk == cfg_.n(cfg::MenuKey);
-        if (menu_.open) {
-            if (k.down && !menu_.listening && (menuKey || k.vk == VK_F4)) {  // F4: Kerosene's menu takes over
-                menu_.show(false);
-                if (store_.pending()) store_.save();
-            } else
-                menuDid(menu_.key(k.vk, k.down, cfg_));
-        } else if (k.down) {
-            if (menuKey)
-                menu_.show(true);
-            else if (k.vk == cfg_.n(cfg::ToggleKey))
-                pressed_.toggle = true;
-            else if (k.vk == cfg_.n(cfg::HudKey))
-                pressed_.hud = true;
-            else if (k.vk == cfg_.n(cfg::HoverKey))
-                pressed_.hover = true;
-            else if (k.vk == cfg_.n(cfg::TestKey))
-                pressed_.test = true;
-            else if (k.vk == cfg_.n(cfg::PracticeKey))
-                pressed_.practice = true;
-            else if (k.vk == cfg_.n(cfg::StartKey)) {
-                pressed_.start = keyDown_ = true;
-                keySince_ = now_;
-            }
-        }
+        if (k.down && !pad::isPadKey(k.vk)) inUse_.key();
+        if (!pad::isPadKey(k.vk) || !pad_.there) key(k.vk, k.down);  // the pad's buttons: readPad has them
     }
+    readPad();
     menuDid(menu_.tick(dt, cfg_));
     if (menu_.open) blockUntil_ = now_ + 250;                // and a moment longer, so the game doesn't see the
     if (int(blockUntil_ - now_) > 0) blockGameInput(1 | 2);  // key that closed it. Keyboard; the pad's d-pad, A, B
+    if (combo_.hides()) blockGameInput(2);
     store_.tick(now_);
+}
+
+void Plugin::key(int vk, bool down) {
+    if (!down && vk == cfg_.n(cfg::StartKey) && !padHold_) keyDown_ = false;
+    const bool menuKey = vk == cfg_.n(cfg::MenuKey);
+    if (menu_.open) {
+        if (down && !menu_.listening && (menuKey || vk == VK_F4)) {  // F4: Kerosene's menu takes over
+            menu_.show(false);
+            if (store_.pending()) store_.save();
+        } else
+            menuDid(menu_.key(vk, down, cfg_));
+        return;
+    }
+    if (!down) return;
+    for (cfg::Id k :
+         {cfg::MenuKey, cfg::ToggleKey, cfg::HudKey, cfg::HoverKey, cfg::TestKey, cfg::PracticeKey, cfg::StartKey})
+        if (vk == cfg_.n(k)) {
+            if (k == cfg::StartKey) padHold_ = false;
+            return doJob(k);
+        }
+}
+
+void Plugin::doJob(cfg::Id key) {
+    switch (key) {
+        case cfg::MenuKey: menu_.show(true); break;
+        case cfg::ToggleKey: pressed_.toggle = true; break;
+        case cfg::HudKey: pressed_.hud = true; break;
+        case cfg::HoverKey: pressed_.hover = true; break;
+        case cfg::TestKey: pressed_.test = true; break;
+        case cfg::PracticeKey: pressed_.practice = true; break;
+        case cfg::StartKey:
+            pressed_.start = keyDown_ = true;
+            keySince_ = now_;
+            break;
+        default: break;
+    }
+}
+
+// The gamepad's buttons: in the menu they are keys, in a helicopter LB + RB and one more is a function.
+void Plugin::readPad() {
+    if (!pad_.there) {
+        inUse_.lost();
+        if (padHold_) keyDown_ = padHold_ = false;
+    } else
+        inUse_.tick(pad_.now);
+    if (cfg_.padInUse != inUse_.pad) log("gamepad: you fly with the %s", inUse_.pad ? "gamepad" : "keyboard");
+    cfg_.padInUse = inUse_.pad;
+    const uint16_t b = pad_.now.buttons, changed = b ^ padWas_;
+    padWas_ = b;
+    const uint16_t pressed = combo_.tick(b, heli_ && !menu_.open);
+    if (menu_.open) {
+        for (const pad::Key& k : pad::kKeys)
+            if (changed & k.button) key(k.vk, (b & k.button) != 0);
+        return;
+    }
+    if (padHold_ && !combo_.isDown(cfg::padButton(cfg_, cfg::PadStart))) keyDown_ = padHold_ = false;
+    switch (cfg::padJob(cfg_, pressed)) {
+        case cfg::PadHover: return doJob(cfg::HoverKey);
+        case cfg::PadHud: return doJob(cfg::HudKey);
+        case cfg::PadMenu: return doJob(cfg::MenuKey);
+        case cfg::PadToggle: return doJob(cfg::ToggleKey);
+        case cfg::PadTest: return doJob(cfg::TestKey);
+        case cfg::PadPractice: return doJob(cfg::PracticeKey);
+        case cfg::PadStart: padHold_ = true; return doJob(cfg::StartKey);
+        default: return;
+    }
 }
 
 // The keys that work without flying.
@@ -357,12 +403,22 @@ bool Plugin::sense(fl::Sense& s) {
     }
     const double dead = cfg_[cfg::Deadzone];
     const auto sign = [&](cfg::Id inverted) { return cfg_.on(inverted) ? -1 : 1; };
-    s.up = control(FLY_UP, dead);
-    s.down = control(FLY_DOWN, dead);
-    s.pitch = control(FLY_PITCH, dead) * sign(cfg::InvertPitch);  // stick forward reads -1: nose down
-    s.roll = control(FLY_ROLL, dead) * sign(cfg::InvertRoll);
-    const double left = control(FLY_YAW_L, dead), right = control(FLY_YAW_R, dead);
-    s.yaw = (left - right) * sign(cfg::InvertYaw);
+    pad::Axes in;
+    if (cfg_.on(cfg::PadRead) && inUse_.pad)
+        in = pad::axes(pad_.now, dead, cfg_[cfg::PadCurve]);
+    else {
+        in.up = control(FLY_UP, dead);
+        in.down = control(FLY_DOWN, dead);
+        in.pitch = control(FLY_PITCH, dead);  // stick forward reads -1: nose down
+        in.roll = control(FLY_ROLL, dead);
+        in.yaw = control(FLY_YAW_L, dead) - control(FLY_YAW_R, dead);
+    }
+    if (menu_.open) in.yaw = 0;  // LB and RB turn its pages
+    s.up = in.up;
+    s.down = in.down;
+    s.pitch = in.pitch * sign(cfg::InvertPitch);
+    s.roll = in.roll * sign(cfg::InvertRoll);
+    s.yaw = in.yaw * sign(cfg::InvertYaw);
     damage_.read(vehicle_);
     s.engine = damage_.drive;
     s.tailRotor = damage_.tail;
@@ -375,7 +431,8 @@ bool Plugin::sense(fl::Sense& s) {
 // Until the engine is started by hand, the game's stays off and the helicopter down.
 void Plugin::coldStart(fl::Sense& s, fl::V3 pos) {
     const bool wanted = cfg_.on(cfg::ManualStart) && cfg_.on(cfg::Enabled), was = cold_.on();
-    const bool can = canBlock_ && nativeExists(SET_VEHICLE_ENGINE_ON) && cfg_.n(cfg::StartKey);
+    const bool can =
+        canBlock_ && nativeExists(SET_VEHICLE_ENGINE_ON) && (cfg_.n(cfg::StartKey) || cfg_.n(cfg::PadStart));
     double real = -1;  // how fast the game's rotor turns
     const bool standing = !s.inAir && !pilot_.active && fl::len(s.vel) < 1;
     if (wantCold_ || cold_.on() || (wanted && standing)) {
@@ -445,7 +502,7 @@ void Plugin::coldStart(fl::Sense& s, fl::V3 pos) {
     // With the display switched off, the next step comes as a message.
     if (cfg_.n(cfg::Hud) || !cold_.good() || !due(now_, nextHint_)) return;
     nextHint_ = now_ + (cold_.stopping() ? 3600000 : 15000);  // you know that you switched it off
-    const std::string key = cfg::keyName(cfg_.n(cfg::StartKey));
+    const std::string key = cfg::startPrompt(cfg_);
     showNotification(
         ("AVIator: " + key + ": " + cold_.cue() + (cold_.power() ? "" : ". Hold it: starts by itself")).c_str());
 }
@@ -841,11 +898,15 @@ void Plugin::logDebug(const fl::Sense& s) {
     if (!cfg_.on(cfg::DebugLog) || !due(now_, nextLog_)) return;
     nextLog_ = now_ + 500;
     const fl::Readout& r = pilot_.model.out;
-    log("air %d hit %d h %.1f v %.1f %.1f %.1f | in up %.2f dn %.2f p %.2f r %.2f y %.2f | col %.2f trq %.2f rpm %.2f "
+    log("air %d hit %d h %.1f v %.1f %.1f %.1f | in%s up %.2f dn %.2f p %.2f r %.2f y %.2f | col %.2f trq %.2f rpm "
+        "%.2f "
         "g %.2f vrs %.2f slip %.2f stock %.1f up %.2f | dt %.4f off %.3f missed %d",
-        s.inAir, s.collided, s.height, s.vel.x, s.vel.y, s.vel.z, s.up, s.down, s.pitch, s.roll, s.yaw,
-        pilot_.collective, r.torque, r.rpm, r.thrustG, r.vrs, r.slip, pilot_.stockLift, s.m.u.z, s.dt,
-        pilot_.attitudeError, skipped_);
+        s.inAir, s.collided, s.height, s.vel.x, s.vel.y, s.vel.z,
+        !inUse_.pad             ? ""
+        : cfg_.on(cfg::PadRead) ? " (pad)"
+                                : " (pad, through the game)",
+        s.up, s.down, s.pitch, s.roll, s.yaw, pilot_.collective, r.torque, r.rpm, r.thrustG, r.vrs, r.slip,
+        pilot_.stockLift, s.m.u.z, s.dt, pilot_.attitudeError, skipped_);
     const sys::Status& y = failures_.status;
     const fl::Effects& x = s.fx;
     log("sys hdg %.0f turn %.0f tilt %.0f | fuel %.2f (%.0f min) temp %.2f | power %.2f drive %.2f lift %.2f drag %.2f "

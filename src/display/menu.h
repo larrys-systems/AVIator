@@ -55,9 +55,12 @@ public:
             case 0x1B:
             case 0xC4: return Nav::Close;
             case 0x09:
-            case 0x22: return Nav::NextTab;
-            case 0x21: return Nav::PrevTab;
-            case 0x2E: return Nav::Default;
+            case 0x22:
+            case 0xC7: return Nav::NextTab;  // RB
+            case 0x21:
+            case 0xC8: return Nav::PrevTab;  // LB
+            case 0x2E:
+            case 0xC5: return Nav::Default;
             default: return Nav::None;
         }
     }
@@ -160,8 +163,10 @@ public:
             text(a, x + 0.032, foot + 0.024, 0.0178, hud::kInk, 0);
             if (b && *b) text(b, x + 0.032, foot + 0.047, 0.0178, hud::kInk, 0);
         }
-        text("Up / Down  choose      Left / Right  change      Tab  next page      Delete  default      Esc  close", 0,
-             foot + 0.087, 0.0150, hud::kDim);
+        text(c.padInUse ? "D-pad  choose and change      A  select      LB / RB  page      X  default      B  close"
+                        : "Up / Down  choose      Left / Right  change      Tab  next page      Delete  default      "
+                          "Esc  close",
+             0, foot + 0.087, 0.0150, hud::kDim);
     }
 
 private:
@@ -179,6 +184,7 @@ private:
             if (i == p && i != cfg::Enabled && !c.on(cfg::Enabled)) return true;
         switch (i) {
             case cfg::LeverSpeed: return !c.on(cfg::Collective);
+            case cfg::PadCurve: return !c.on(cfg::PadRead);
             case cfg::HudScale:
             case cfg::HudShade:
             case cfg::HudRate:
@@ -271,7 +277,10 @@ private:
             case Nav::Default:
                 if (t.id == cfg::Preset)
                     c.usePreset(3);
-                else if (t.kind != Kind::Action)
+                else if (cfg::isPadJob(t.id) && cfg::padTaken(c, t.id, int(t.def))) {
+                    say("Another AVIator function already uses that button.");
+                    break;
+                } else if (t.kind != Kind::Action)
                     c.v[t.id] = t.def;
                 else
                     break;
@@ -320,7 +329,10 @@ private:
                     break;
                 }
                 if (t.kind == Kind::Choice) {  // round and round, but a held key stops at the ends
-                    const int k = int(t.hi) + 1, to = c.n(t.id) + dir;
+                    const int k = int(t.hi) + 1;
+                    int to = c.n(t.id) + dir;
+                    if (cfg::isPadJob(t.id))
+                        while (cfg::padTaken(c, t.id, (to + k) % k)) to = (to + k) % k + dir;  // "None" never is
                     if (repeated && (to < 0 || to >= k)) break;
                     c.v[t.id] = (to + k) % k;
                     d.changed = true;

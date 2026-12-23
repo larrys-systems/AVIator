@@ -37,10 +37,10 @@ hud::Data Cockpit::tick(const fl::Sense& s, fl::V3 pos, double rest, const ColdS
     judgeLanding(d, s);
     if (start.on() || (start.ready() && d.standing)) {
         d.cue = start.cue();
-        d.note = start.note(cfg::keyName(cfg_.n(cfg::StartKey)));
+        d.note = start.note(cfg::startPrompt(cfg_));
         d.cueGood = start.good();
         d.result.clear();
-        d.start = hud::startOf(start, cfg::keyName(cfg_.n(cfg::StartKey)));
+        d.start = hud::startOf(start, cfg::startPrompt(cfg_));
     }
     watchTraffic(d, s, airborne);
     warn(d, s, airborne);

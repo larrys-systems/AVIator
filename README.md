@@ -54,7 +54,23 @@ Use it in offline story mode only.
 | Home | Practise an engine failure (from 80 m up) |
 | Page Up | Next step of starting or stopping the engine by hand, if you switched on the cold start. Hold it: starts by itself |
 
-You can change all of them in the menu. The helicopter itself flies with the game's own controls.
+You can change all of them in the menu. On the keyboard the helicopter flies with the game's own controls.
+
+### Gamepad
+
+| Control | What it does |
+|---|---|
+| Left stick | Tilt: nose and roll |
+| Right / left trigger | Climb / sink, or the power lever up / down |
+| LB / RB | Pedals: nose left / right |
+| LB + RB, then A | Auto hover on or off |
+| LB + RB, then d-pad up | Next step of the cold start. Hold it: starts by itself |
+| LB + RB, then d-pad right | Flight display |
+| LB + RB, then d-pad down | Settings menu |
+
+Hold LB and RB first, then press the button. Together they are no pedal at all, and the game doesn't see the third button. You can change the buttons and the feel of the stick on the menu page PAD. On a PlayStation pad, LB and RB are L1 and R1, and A is cross.
+
+AVIator follows what you used last, gamepad or keyboard. It can read every pad that ViceHook reads. If the sticks do something wrong, set "Read the gamepad" to "Through the game".
 
 ## Handling
 

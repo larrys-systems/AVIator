@@ -7,6 +7,7 @@
 #include <iterator>
 #include <string>
 #include "flight/flight.h"
+#include "flight/gamepad.h"
 #include "systems/systems.h"
 
 namespace cfg {
@@ -28,12 +29,21 @@ enum Id {
     SavePreset,
     Cyclic,
     Pedals,
-    Deadzone,
     InvertPitch,
     InvertRoll,
     InvertYaw,
     CameraShake,
+    PadRead,
+    Deadzone,
+    PadCurve,
     PadShake,
+    PadHover,
+    PadStart,
+    PadHud,
+    PadMenu,
+    PadToggle,
+    PadTest,
+    PadPractice,
     Hud,
     HudUnits,
     HudScale,
@@ -80,8 +90,8 @@ enum Id {
     ResetAll,
     kCount
 };
-enum Tab { Flight, Controls, Display, Sound, Features, Failures, Keys, kTabs };
-constexpr const char* kTabNames[] = {"FLIGHT", "CONTROLS", "DISPLAY", "VOICE", "FEATURES", "FAILURES", "KEYS"};
+enum Tab { Flight, Controls, Gamepad, Display, Sound, Features, Failures, Keys, kTabs };
+constexpr const char* kTabNames[] = {"FLIGHT", "CONTROLS", "PAD", "DISPLAY", "VOICE", "FEATURES", "FAILURES", "KEYS"};
 enum class Kind { Toggle, Choice, Slider, Key, Action };
 
 // The failures as a choice, "Off|Tail rotor broken|...", put together from the one list there is, so the menu can't
@@ -103,6 +113,9 @@ constexpr auto kFaultChoice = [] {
     }
     return a;
 }();
+
+// The buttons that LB + RB can go with, in the order of kPadChoice.
+constexpr const char* kPadButtons = "None|A|B|Up|Right|Down";
 
 // names: choices split by '|'. In the ini a choice is its number, except where "from" says at which number the list
 // starts.
@@ -153,8 +166,6 @@ constexpr Item kItems[] = {
      "How much tilt you get for the same press.", ""},
     {Pedals, "pedal_sensitivity", "Pedal sensitivity", Controls, Kind::Slider, 0.2, 3, 0.1, 1, "%",
      "How fast Q and E turn the nose.", ""},
-    {Deadzone, "stick_deadzone", "Stick deadzone", Controls, Kind::Slider, 0, 0.5, 0.01, 0.08, "%",
-     "Gamepad: how far the stick moves before anything happens.", "Raise it if the helicopter wanders by itself."},
     {InvertPitch, "invert_pitch", "Invert pitch", Controls, Kind::Toggle, 0, 1, 1, 0, nullptr,
      "Swaps nose up and nose down.", ""},
     {InvertRoll, "invert_roll", "Invert roll", Controls, Kind::Toggle, 0, 1, 1, 0, nullptr,
@@ -163,8 +174,36 @@ constexpr Item kItems[] = {
      "Swaps turning left and right.", ""},
     {CameraShake, "camera_shake", "Camera vibration", Controls, Kind::Slider, 0, 2, 0.1, 1, "%",
      "The view shakes in a vortex ring, hard turns, or when something is broken or hit.", "0 %: off."},
-    {PadShake, "gamepad_shake", "Gamepad vibration", Controls, Kind::Slider, 0, 2, 0.1, 1, "%",
+
+    {PadRead, "gamepad", "Read the gamepad", Gamepad, Kind::Choice, 0, 1, 1, 1, "Through the game|Directly",
+     "Directly: every bit of stick and trigger counts, and both stick directions work together.",
+     "Through the game: if the sticks do something wrong."},
+    {Deadzone, "stick_deadzone", "Stick deadzone", Gamepad, Kind::Slider, 0, 0.5, 0.01, 0.08, "%",
+     "How far the stick moves before anything happens.", "Raise it if the helicopter wanders by itself."},
+    {PadCurve, "stick_curve", "Fine middle", Gamepad, Kind::Slider, 0, 1, 0.05, 0, "%",
+     "Higher: small movements of the stick do less, full stick stays full.", "Only when the gamepad is read directly."},
+    {PadShake, "gamepad_shake", "Gamepad vibration", Gamepad, Kind::Slider, 0, 2, 0.1, 1, "%",
      "The same in your hands, if you fly with a gamepad.", "0 %: off."},
+    {PadHover, "pad_hover", "LB + RB and: auto hover", Gamepad, Kind::Choice, 0, 5, 1, 1, kPadButtons,
+     "Brakes to a stop and stays over the spot until you press it again.",
+     "Hold LB and RB, then press the button. Buttons in use elsewhere are left out."},
+    {PadStart, "pad_start", "LB + RB and: cold start", Gamepad, Kind::Choice, 0, 5, 1, 3, kPadButtons,
+     "The next step of starting or stopping the engine. Held for a second: by itself.",
+     "Hold LB and RB, then press the button. Buttons in use elsewhere are left out."},
+    {PadHud, "pad_hud", "LB + RB and: display", Gamepad, Kind::Choice, 0, 5, 1, 4, kPadButtons,
+     "Both panels, left panel only, off.",
+     "Hold LB and RB, then press the button. Buttons in use elsewhere are left out."},
+    {PadMenu, "pad_menu", "LB + RB and: this menu", Gamepad, Kind::Choice, 0, 5, 1, 5, kPadButtons,
+     "In here: d-pad and A, LB and RB change the page, X sets the default, B closes.",
+     "Hold LB and RB, then press the button. Buttons in use elsewhere are left out."},
+    {PadToggle, "pad_toggle", "LB + RB and: physics on / off", Gamepad, Kind::Choice, 0, 5, 1, 0, kPadButtons,
+     "AVIator physics on or off.", "Hold LB and RB, then press the button. Buttons in use elsewhere are left out."},
+    {PadTest, "pad_test", "LB + RB and: test a failure", Gamepad, Kind::Choice, 0, 5, 1, 0, kPadButtons,
+     "In flight: starts the next failure in the list, or repairs the one you test.",
+     "Hold LB and RB, then press the button. Buttons in use elsewhere are left out."},
+    {PadPractice, "pad_practice", "LB + RB and: engine failure", Gamepad, Kind::Choice, 0, 5, 1, 0, kPadButtons,
+     "In flight, 80 m up or more: practise an engine failure.",
+     "Hold LB and RB, then press the button. Buttons in use elsewhere are left out."},
 
     {Hud, "hud", "Flight display", Display, Kind::Choice, 0, 2, 1, 2, "Off|Left panel|Both panels",
      "Left panel: horizon, speed, height, compass, landing guidance.", "Right panel: radar, engine, your controls."},
@@ -313,6 +352,7 @@ struct Config {
     bool hasMine = false;
     bool gameTank =
         false;  // not a setting: the game's own fuel tank can be read, so how fast it empties isn't ours to say
+    bool padInUse = false;  // not a setting either: you fly with the gamepad, so prompts name its buttons
     Config() {
         for (const Item& i : kItems) v[i.id] = i.def;
         for (int i = 0; i < kPhysicsCount; ++i) mine[i] = kPresets[3].v[i];
@@ -380,6 +420,35 @@ inline std::string keyName(int vk) {
         if (n.vk == vk) return n.n;
     std::snprintf(b, sizeof b, "Key %d", vk);
     return b;
+}
+// Everything a button can do together with LB and RB. d-pad left is not among the buttons: RB with it opens Kerosene.
+constexpr Id kPadJobs[] = {PadHover, PadStart, PadHud, PadMenu, PadToggle, PadTest, PadPractice};
+constexpr uint16_t kPadChoice[] = {0, pad::A, pad::B, pad::Up, pad::Right, pad::Down};
+inline uint16_t padButton(const Config& c, Id job) {
+    return kPadChoice[c.n(job)];
+}
+inline bool isPadJob(Id i) {
+    for (Id job : kPadJobs)
+        if (job == i) return true;
+    return false;
+}
+inline bool padTaken(const Config& c, Id forJob, int choice) {
+    if (choice == 0) return false;
+    for (Id job : kPadJobs)
+        if (job != forJob && c.n(job) == choice) return true;
+    return false;
+}
+// What a button does with LB and RB, kCount nothing. From the ini two can have the same: the first one gets it.
+inline Id padJob(const Config& c, uint16_t button) {
+    for (Id job : kPadJobs)
+        if (button && padButton(c, job) == button) return job;
+    return kCount;
+}
+// What to press for the next step of the cold start, on what you fly with.
+inline std::string startPrompt(const Config& c) {
+    static constexpr const char* names[] = {"", "A", "B", "Up", "Right", "Down"};
+    if (c.n(PadStart) && (c.padInUse || !c.n(StartKey))) return std::string("LB+RB+") + names[c.n(PadStart)];
+    return keyName(c.n(StartKey));
 }
 // Why a key can't be used, null if it can.
 inline const char* keyRefused(int vk, const Config& c, Id forItem) {
