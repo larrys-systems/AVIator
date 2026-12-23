@@ -1415,7 +1415,7 @@ int main() {
             g.dt = 1 / 45.;
             const V3 from[3] = {{0, -900, 80}, {-500, -400, 45}, {250, 300, 130}};
             g.pos = from[start];
-            int kinds[16] = {};
+            int kinds[hud::kAlerts] = {};
             g.vel = start == 2 ? V3{0, 0, 0} : V3{0, 30, 0};  // ahead, off to the side, behind and high
             guide::Spot sp;
             guide::Guide gd;

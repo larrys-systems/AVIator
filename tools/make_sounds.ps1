@@ -12,7 +12,7 @@ if ($s.Voice.Culture.TwoLetterISOLanguageName -ne 'en') { throw 'no English voic
 $f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(22050, 'Sixteen', 'Mono')
 $say = [ordered]@{
     check_height = 'Check height.'
-    pull_up = 'Pull up!'; engine_failure = 'Engine failure!'; tail_rotor = 'Tail rotor failure!'; low_rotor = 'Low rotor!'; vortex_ring = 'Vortex ring!'
+    pull_up = 'Pull up!'; engine_failure = 'Engine failure!'; tail_rotor = 'Tail rotor failure!'; main_rotor = 'Main rotor failure!'; low_rotor = 'Low rotor!'; vortex_ring = 'Vortex ring!'
     obstacle = 'Obstacle ahead!'; sink_rate = 'Sink rate!'; bank_angle = 'Bank angle!'; left_pedal = 'Left pedal!'; overspeed = 'Over speed!'
     engine_fire = 'Engine fire!'; fuel_out = 'Out of fuel!'; bird_strike = 'Bird strike!'; gearbox = 'Gearbox failure.'; rotor_damage = 'Rotor damage.'; hydraulics = 'Hydraulic failure.'
     engine_hot = 'Engine hot.'; low_power = 'Low power.'; fuel_leak = 'Fuel leak.'; fuel_low = 'Fuel low.'; pedals_stuck = 'Pedals stuck.'; ice = 'Ice on the rotor.'

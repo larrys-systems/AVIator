@@ -264,6 +264,12 @@ int main() {
             d.sys.fire = true;
             d.engine = d.tail = false;
         });
+        is(Alert::MainRotor, "main rotor gone over fire, engine out and tail", [&](Data& d, Radar&) {
+            all(d);
+            d.sys.fire = true;
+            d.rotor = d.engine = d.tail = false;
+            d.rpm = 0.3;
+        });
         is(Alert::EngineOut, "engine out over tail and low rotor", [&](Data& d, Radar&) {
             all(d);
             d.engine = d.tail = false;

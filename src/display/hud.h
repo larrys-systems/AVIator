@@ -70,6 +70,7 @@ enum class Alert {  // from Gearbox on: they last, worst first
     Lower,
     Climb,
     Descend,
+    MainRotor,
     EngineFire,
     EngineOut,
     FuelOut,
@@ -116,6 +117,7 @@ struct Data {
     double vne = 70, g = 1, torque = 0, rpm = 1, vrs = 0, slip = 0;
     double collective = 0.5, pitch = 0, roll = 0, yaw = 0;
     bool flying = false;  // our physics are at work, so the engine figures mean something
+    bool rotor = true;    // false: the main rotor is gone
     bool engine = true, tail = true, boom = true, wpt = false;  // boom: false when the whole tail is gone
     V3 wptAt;
     double time = 0;
@@ -173,6 +175,7 @@ inline int stage(const Data& d, Alert a, int was = 0) {
     }
 }
 inline Alert emergency(const Data& d) {  // on until the end of the flight, most of them
+    if (d.flying && !d.rotor) return Alert::MainRotor;
     if (d.sys.fire) return Alert::EngineFire;
     if (d.flying && d.sys.flameout) return Alert::FuelOut;
     if (d.flying && (!d.engine || d.sys.powerLost > 0.95)) return Alert::EngineOut;
@@ -218,10 +221,11 @@ inline Alert alert(const Data& d, const Radar& radar) {
 // Everything that is broken or running out, worst first. was: the stages of the last time, by Alert.
 inline std::vector<Problem> problems(const Data& d, const int* was = nullptr) {
     std::vector<Problem> all;
+    if (d.flying && !d.rotor) all.push_back({Alert::MainRotor, 3});
     if (d.sys.fire) all.push_back({Alert::EngineFire, 3});
     if (d.flying && d.sys.flameout)
         all.push_back({Alert::FuelOut, 3});
-    else if (d.flying && (!d.engine || d.sys.powerLost > 0.95))
+    else if (d.flying && d.rotor && (!d.engine || d.sys.powerLost > 0.95))
         all.push_back({Alert::EngineOut, 3});
     if (d.flying && !d.tail) all.push_back({Alert::TailRotor, 3});
     for (int worst = 3; worst > 0; --worst)
@@ -297,7 +301,8 @@ private:
                 seen_ += dt;
                 return e;
             }
-            if (now == Alert::LowRotor && !d.glide.on && e != Alert::TailRotor && e != Alert::EngineFire)
+            if (now == Alert::LowRotor && !d.glide.on && e != Alert::TailRotor && e != Alert::EngineFire &&
+                e != Alert::MainRotor)
                 now = Alert::None;  // of course it is
             if (now != Alert::None) {
                 through_ = now;

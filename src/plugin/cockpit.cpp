@@ -63,6 +63,7 @@ void Cockpit::readState(hud::Data& d, const fl::Sense& s, double rest) {
     d.collective = d.flying ? pilot_.collective : 0;
     d.hover = !pilot_.holding ? 0 : pilot_.anchored() ? 2 : 1;
     d.engine = s.engine;
+    d.rotor = s.rotor;
     d.tail = s.tailRotor;
     d.boom = s.boom;
     d.pitch = s.pitch;

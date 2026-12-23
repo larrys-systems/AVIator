@@ -377,6 +377,7 @@ private:
     static const char* chime(hud::Alert a) {
         using A = hud::Alert;
         switch (a) {
+            case A::MainRotor:
             case A::EngineOut:
             case A::EngineFire:
             case A::FuelOut:
@@ -390,6 +391,7 @@ private:
         switch (a) {
             case A::PullUp: return "pull_up";
             case A::EngineOut: return "engine_failure";
+            case A::MainRotor: return "main_rotor";
             case A::TailRotor: return "tail_rotor";
             case A::LowRotor: return "low_rotor";
             case A::Vortex: return "vortex_ring";
@@ -417,6 +419,7 @@ private:
 constexpr const char* kClips[] = {"pull_up",
                                   "engine_failure",
                                   "tail_rotor",
+                                  "main_rotor",
                                   "low_rotor",
                                   "vortex_ring",
                                   "obstacle",
