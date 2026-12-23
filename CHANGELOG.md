@@ -2,6 +2,10 @@
 
 AVIator is not stable yet, so its versions start with 0. The ones up to 0.17.0 were first numbered 1.x, and up to 0.16.1 the mod was called RealHeli.
 
+## Unreleased
+
+- Bird strikes are real: one only happens when one of the game's own birds goes through your main rotor. They no longer come at random.
+
 ## 0.18.0 (2026-12-23)
 
 - The engine fire is a real one: the game sets the helicopter on fire, and the warning only shows while it burns. If the game can't, there is no engine fire

@@ -6,6 +6,7 @@
 #include <random>
 #include <vector>
 #include "flight/helis.h"
+#include "systems/bird_strike.h"
 #include "systems/weather.h"
 using namespace fl;
 using wx::Weather;
@@ -419,49 +420,59 @@ static void rainIceTests() {
 
 static void birdTests() {
     std::printf("-- birds\n");
-    int late = 0;
-    const auto hours = [&late](double H, wx::In in, wx::Settings s, uint64_t seed, int* broke = nullptr,
-                               double* bad2 = nullptr) {
-        Weather w(seed);
+    {  // The way through the disc, 5 m across, seen from the hub.
+        using birds::throughDisc;
+        check(throughDisc({0, 20, 0}, {0, -20, 0}, 5), "straight through between two frames: hit", 1);
+        check(throughDisc({3, 0, 4}, {3, 0, -4}, 5), "  from above", 1);
+        check(throughDisc({5.2, 0, 0}, {5.2, 0, 0}, 5), "  a wing tip, hanging still", 1);
+        check(!throughDisc({0, 20, 0}, {0, 6, 0}, 5), "stops short: none", 0);
+        check(!throughDisc({0, 20, 1}, {0, -20, 1}, 5) && !throughDisc({0, 20, -1}, {0, -20, -1}, 5),
+              "over or under it: none", 0);
+        check(!throughDisc({6, 20, 0}, {6, -20, 0}, 5), "past the tips: none", 0);
+        check(!throughDisc({0, 20, 10}, {0, 6, -10}, 5), "through its plane, but outside: none", 0);
+        check(!throughDisc({std::nan(""), 0, 0}, {0, 0, 0}, 5), "no position: none", 0);
+        M3 m;  // banked 90 degrees to the right: the mast points right
+        m.r = {0, 0, -1};
+        m.u = {1, 0, 0};
+        const V3 p = birds::fromHub({103, 50, 20}, {100, 50, 20}, m, 2);
+        check(std::fabs(p.z - 1) < 1e-9 && std::hypot(p.x, p.y) < 1e-9, "the disc tilts with the helicopter", p.z);
+    }
+    {  // Never by itself, however long, low and fast.
+        Weather w(1);
         int n = 0;
-        double last = 99;
-        in.dt = 1 / 22.;
-        for (double t = 0; t < H * 3600; t += in.dt) {
-            const wx::Out o = w.tick(in, kFine, kNoRadar, s);
-            if (o.part.birdHit < last) ++n;
-            if (o.broke != sys::None) {
-                if (broke) ++*broke;
-                if (o.part.birdHit != 0) ++late;
-                if (bad2) *bad2 += o.broke == sys::BladeDamage || o.broke == sys::PartialPower;
-            }
-            last = o.part.birdHit;
+        for (double t = 0; t < 100 * 3600.; t += 1 / 22.)
+            n += w.tick(flying(80, 60, 1 / 22.), kFine, kNoRadar, {}).part.birdHit < 99;
+        check(n == 0, "no bird in 100 hours: no strike", n);
+    }
+    const auto strikes = [](double speed, uint64_t seed, int& told, int& worse) {
+        Weather w(seed);
+        int broke = 0;
+        for (int i = 0; i < 4000; ++i) {
+            wx::In in = flying(400, speed);
+            in.bird = true;
+            const wx::Out o = w.tick(in, kFine, kNoRadar, {});
+            told += o.part.birdHit == 0 && o.fx.shake > 0.5;
+            broke += o.broke != sys::None;
+            worse += o.broke == sys::BladeDamage || o.broke == sys::PartialPower;
+            in.bird = false;
+            if (w.tick(in, kFine, kNoRadar, {}).broke) told = -1000000;
         }
-        return n;
+        return broke;
     };
-    int b1 = 0, b2 = 0;
-    double w1 = 0, w2 = 0;
-    const double H = 250;
-    const int n1 = hours(H, flying(80, 20), {}, 1, &b1, &w1), n2 = hours(H, flying(80, 60), {}, 2, &b2, &w2);
-    check(H * 60 / n1 > 21 && H * 60 / n1 < 30, "low, by day: a bird every, minutes", H * 60 / n1);
-    check(H * 60 / n2 > 21 && H * 60 / n2 < 30, "  whatever the speed", H * 60 / n2);
-    check(late == 0, "  what breaks is told in the tick of the hit, else", late);
-    check(b1 > 0.15 * n1 && b1 < 0.4 * n1, "  breaks something, slow, share", double(b1) / n1);
-    check(b2 > 0.42 * n2 && b2 < 0.68 * n2, "  fast", double(b2) / n2);
+    int told = 0, w1 = 0, w2 = 0;
+    const double b1 = strikes(15, 1, told, w1), b2 = strikes(60, 2, told, w2);
+    check(told == 8000, "a bird in the rotor: told and felt in the same tick, every time", told);
+    check(b1 / 4000 > 0.21 && b1 / 4000 < 0.29, "  breaks something, slow, share", b1 / 4000);
+    check(b2 / 4000 > 0.51 && b2 / 4000 < 0.59, "  fast", b2 / 4000);
     check(w2 / b2 > w1 / b1 + 0.05, "  and worse when fast: blades or engine", w2 / b2);
-    wx::In in = flying(80, 40);
-    wx::Settings off;
-    off.birds = false;
-    int n = hours(20, in, off, 3);
-    in.hour = 23;
-    n += hours(20, in, {}, 3);
-    in = flying(300, 40);
-    n += hours(20, in, {}, 3);
-    in = flying(80, 8);
-    n += hours(20, in, {}, 3);
-    in = flying(0, 40);
-    in.standing = true;
-    n += hours(20, in, {}, 3);
-    check(n == 0, "none when switched off, at night, high up, slow or standing", n);
+    {
+        Weather w(3);
+        wx::In in = flying(80, 40);
+        in.bird = true;
+        wx::Settings off;
+        off.birds = false;
+        check(w.tick(in, kFine, kNoRadar, off).part.birdHit == 99, "none when switched off", 0);
+    }
     int wrong = 0, kinds[sys::kFaults] = {};
     for (uint64_t s = 1; s <= 300; ++s)
         for (double fps : {22., 45., 120.}) {
@@ -524,7 +535,7 @@ static void nonsenseTests() {
         in.gameWind = pick(5);
         in.rainLevel = pick(1);
         in.snowLevel = pick(0.5);
-        in.hour = pick(12);
+        in.bird = g() % 2;
         sys::Active a;
         a.level[sys::Icing] = pick(0);
         a.level[sys::BirdStrike] = pick(0);

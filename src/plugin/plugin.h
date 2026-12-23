@@ -7,6 +7,7 @@
 #include "display/menu.h"
 #include "flight/control.h"
 #include "flight/helis.h"
+#include "game/birds.h"
 #include "game/damage.h"
 #include "game/scanner.h"
 #include "game/sky.h"
@@ -61,6 +62,7 @@ private:
     game::Scanner scanner_;
     game::Damage damage_;
     game::Sky sky_;
+    game::BirdWatch birds_;
     GameTank tank_;
     EngineGuard guard_;
     EngineFire fire_;

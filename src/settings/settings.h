@@ -218,7 +218,7 @@ constexpr Item kItems[] = {
      "How much the wind pushes you around. It follows the weather.", "0 %: no wind."},
     {Rain, "rain_ice", "Rain and ice", Failures, Kind::Toggle, 0, 1, 1, 1, nullptr, "Rain and ice cost lift.", ""},
     {Birds, "birds", "Birds", Failures, Kind::Toggle, 0, 1, 1, 1, nullptr,
-     "Now and then you can hit a bird, and it can break something.", ""},
+     "A bird that flies into your rotor can break something.", ""},
 
     {MenuKey, "menu_key", "This menu", Keys, Kind::Key, 0, 255, 1, 0x70, nullptr, "Enter, then press the new key.", ""},
     {ToggleKey, "toggle_key", "AVIator physics on / off", Keys, Kind::Key, 0, 255, 1, 0x72, nullptr,

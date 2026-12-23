@@ -50,7 +50,8 @@ public:
         bool flying = false;  // flying: our physics have it
         bool menu = false;
         int picked = 0;  // picked: the failure to test
-        double gameWind = -1, rain = 0, snow = 0, hour = 12;
+        double gameWind = -1, rain = 0, snow = 0;
+        bool bird = false;     // one has just hit the rotor
         double tank = -1;      // the game's own fuel tank, 0..1, -1 unknown
         bool burning = false;  // the game says it is on fire
     };
@@ -72,7 +73,7 @@ public:
         w.gameWind = in.gameWind;
         w.rainLevel = in.rain;
         w.snowLevel = in.snow;
-        w.hour = in.hour;
+        w.bird = in.bird;
         const wx::Out sky = sky_.tick(w, active, radar, weather);
         if (sky.broke) director.start(sky.broke);
         status.wind = sky.part.wind;

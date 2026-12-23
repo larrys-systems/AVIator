@@ -23,7 +23,7 @@ struct In {
     double agl = 0, airspeed = 0;
     bool standing = false;                               // agl: metres to whatever is below
     double gameWind = -1, rainLevel = 0, snowLevel = 0;  // as the game gives them, -1 not known
-    double hour = 12;
+    bool bird = false;  // the game's own bird has just hit the rotor
 };
 struct Out {  // broke: for one tick, what a bird has broken
     fl::Effects fx;
@@ -96,7 +96,6 @@ public:
             ray_[i] = {std::sin(q), std::cos(q), 0};
             full_ += facing(std::cos(q));
         }
-        birdIn_ = nextBird();
         pieceIn_ = wait();
     }
 
@@ -125,13 +124,12 @@ public:
             o.part.rain = rain_;
         }
         freeze(o, dt, in.standing, set.rain ? snow : 0, sane(active.of(sys::Icing), 0, 1, 0));
-        birds(o, in, dt, agl, airspeed, set.birds, sane(active.of(sys::BirdStrike), 0, 1, 0) > 0);
+        birds(o, dt, airspeed, set.birds && in.bird, sane(active.of(sys::BirdStrike), 0, 1, 0) > 0);
         o.fx.shake = clamp(o.fx.shake, 0, 1);
         return o;
     }
 
 private:
-    static constexpr double kDay[2] = {6, 20}, kBirdMinutes = 25;
     Dice dice_;
     Drift breeze_, veer_, surge_, along_, across_, up_, roughX_, roughY_, roughZ_;
     V3 ray_[hud::Radar::kSlots];
@@ -140,7 +138,7 @@ private:
     Soft lee_, edge_, wall_;
     double ice_ = 0, uneven_ = 0, pieceIn_ = 1;
     bool icing_ = false, thaw_ = false;
-    double bird_ = 99, birdIn_ = 1e9, jolt_ = 0;
+    double bird_ = 99, jolt_ = 0;
     bool forced_ = false;
 
     static double lag(double dt, double tau) { return 1 - std::exp(-dt / tau); }
@@ -149,7 +147,6 @@ private:
     double wait() {  // how long until something that happens once per unit of time on average
         return -std::log(dice_.roll());
     }
-    double nextBird() { return 60 + (kBirdMinutes * 60 - 60) * wait(); }
 
     void blow(Out& o, const In& in, double dt, double agl, const hud::Radar& radar, double want) {
         // Without wind in the settings it all carries on unseen, then comes back over a second.
@@ -262,17 +259,12 @@ private:
         o.part.ice = ice_;
     }
 
-    void birds(Out& o, const In& in, double dt, double agl, double airspeed, bool on, bool force) {
+    void birds(Out& o, double dt, double airspeed, bool real, bool force) {
         bird_ = std::min(99.0, bird_ + dt);
-        const double hour = sane(in.hour, 0, 24, 12), fast = clamp((airspeed - 15) / 45, 0, 1);
-        bool hit = force && !forced_;
-        const bool sure = hit;
+        const double fast = clamp((airspeed - 15) / 45, 0, 1);
+        const bool sure = force && !forced_;  // the test
         forced_ = force;
-        if (on && !in.standing && agl < 150 && airspeed > 15 && hour >= kDay[0] && hour < kDay[1] &&
-            (birdIn_ -= dt) <= 0)
-            hit = true;
-        if (hit) {
-            birdIn_ = nextBird();
+        if (real || sure) {
             bird_ = 0;
             jolt_ = 0.6 + 0.4 * fast;
             // Mostly just a bang. The faster, the more often something breaks, and the more it is blades or engine.
