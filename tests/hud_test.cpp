@@ -831,7 +831,7 @@ int main() {
                         bool display = false;
                         for (const Op& o : g.ops) {
                             const Box b = boxOf(o, W, H);
-                            display |= o.img >= 0;  // the panel comes first, then the displays
+                            display |= o.img == BezelLeft;  // the panel comes first, then the displays
                             if (display) {
                                 if (b.x0 < x1 && b.x1 > x0 && b.y1 > y0 + 1 && b.y0 < y1)
                                     ++out, which.insert("display");

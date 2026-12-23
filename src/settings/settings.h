@@ -51,6 +51,7 @@ enum Id {
     VoiceHover,
     Horn,
     SwitchVolume,
+    StartVolume,
     TestVoice,
     Enabled,
     Guidance,
@@ -202,6 +203,8 @@ constexpr Item kItems[] = {
      "Fast rising tone: it is too fast, raise the power."},
     {SwitchVolume, "switch_volume", "Switch clicks", Sound, Kind::Slider, 0, 1, 0.05, 0.5, "%",
      "How loud the switches click when you start the engine by hand.", "0 %: silent. You hear one when you change it."},
+    {StartVolume, "start_volume", "Start-up noises", Sound, Kind::Slider, 0, 1, 0.05, 0.5, "%",
+     "Fuel pumps, starter, igniter and turbine when you start the engine by hand.", "0 %: silent."},
     {TestVoice, nullptr, "Play a sample", Sound, Kind::Action, 0, 0, 0, 0, "Play",
      "Spoken landing directions are under Features: Landing guidance.", ""},
 

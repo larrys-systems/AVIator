@@ -5,6 +5,7 @@
 #include "advisors/autorot.h"
 #include "advisors/guide.h"
 #include "advisors/traffic.h"
+#include "audio/ambience.h"
 #include "audio/sounds.h"
 #include "game/vicehook.h"
 #include "settings/settings.h"
@@ -19,6 +20,7 @@ public:
         for (const std::string& n : traffic::clips()) names.push_back(n);
         for (const char* n : autorot::kClips) names.push_back(n);
         for (const char* n : ColdStart::kClicks) names.push_back(n);
+        for (const char* n : snd::Ambience::kClips) names.push_back(n);
         int missing = 0;
         for (const std::string& n : names) {
             snd::Clip c;
@@ -28,6 +30,7 @@ public:
             } else
                 ++missing;
         }
+        ambience_.load(clips_);
         game::log("voice: %d sounds%s", int(clips_.size()), missing ? ", some are missing or not 16-bit mono wav" : "");
     }
     void say(const guide::Say& s) {
@@ -47,6 +50,13 @@ public:
         const snd::Clip* k = name && audible() ? find(name) : nullptr;
         if (k && cfg_[cfg::SwitchVolume] > 0) click_.play(*k, cfg_[cfg::SwitchVolume]);
     }
+    // Every frame: pumps, starter, igniter and turbine while the engine is started or stopped by hand. Null: you are out.
+    void start(const ColdStart* c) {
+        const bool heard = c && cfg_[cfg::StartVolume] > 0 && audible();
+        ambience_.set(heard ? snd::Ambience::of(*c) : snd::Ambience::In{}, !heard);
+        if (!ambience_.silent())
+            stream_.feed([&](int16_t* to, int n) { ambience_.render(to, n, cfg_[cfg::StartVolume]); });
+    }
     bool busy() const { return voice_.busy(); }
     void sample(const char* name) {
         play(voice_, name);
@@ -61,6 +71,8 @@ private:
     const cfg::Config& cfg_;
     std::vector<snd::Clip> clips_;
     snd::Channel voice_, horn_, click_;
+    snd::Ambience ambience_;
+    snd::Stream stream_;
     int rank_ = 0;
     const char* tone_ = nullptr;
     bool wanted(const guide::Say& s) const {  // the switches on the menu's voice page

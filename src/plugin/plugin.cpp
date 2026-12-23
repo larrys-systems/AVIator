@@ -87,7 +87,7 @@ void Plugin::frame() {
     if (!vehicle_.ok()) onFoot_ = true;
     if (!cfg_.on(cfg::ManualStart) || !cfg_.on(cfg::Enabled)) leftRunning_.forget();
     leftRunning_.tick(now_);
-    if (!heli_) return;
+    if (!heli_) return speaker_.start(nullptr);
 
     // Held in place by something else (noclip, a cutscene): leave it alone, and start fresh afterwards.
     if (yes(IS_ENTITY_FROZEN, vehicle_)) frozen_ = 15;
@@ -110,6 +110,7 @@ void Plugin::frame() {
         wasActive_ = false;
         cockpit_.heldInPlace();
         speaker_.horn(nullptr);
+        speaker_.start(nullptr);
         return;
     }
 
@@ -123,6 +124,7 @@ void Plugin::frame() {
         scanner_.off();
     testFailures(s);
     coldStart(s, pos);
+    speaker_.start(&cold_);
     runSystems(s, pos);
     breakParts(s);
     followFire(s);

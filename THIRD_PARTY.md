@@ -30,3 +30,7 @@ SOFTWARE.
 ## Switch sounds
 
 The clicks of the start panel (`sounds/sw_*.wav`) are cut from recordings by Joseph Sardin (0026, 0540, 1092) and DavidGreck (0321) on [BigSoundBank](https://bigsoundbank.com), released into the public domain (CC0).
+
+## Start-up noises
+
+The noises of a start by hand (`sounds/st_*.wav`) are made from recordings released into the public domain (CC0): a Bell 206 by schneidi67 ([Freesound 425480](https://freesound.org/people/schneidi67/sounds/425480/)), a gas stove igniter by GallerShades ([Freesound 83695](https://freesound.org/people/GallerShades/sounds/83695/)) and an electric pump by Joseph Sardin ([BigSoundBank 0709](https://bigsoundbank.com/electric-pump-s0709.html)).

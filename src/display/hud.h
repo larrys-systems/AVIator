@@ -335,15 +335,38 @@ private:
 
 constexpr uint32_t kInk = 0xF6F3EEFF, kDim = 0xF6F3EE8C, kCoal = 0x211F28FF, kMint = 0x6BE3CCFF, kAmber = 0xFFB83DFF;
 
-// Pictures for what upright rectangles can't draw: images/<name>_<size>.png, from tools/make_images.py. w and h: in a window
+// Pictures for what upright rectangles can't draw: images/<name>_<size>.png, from tools/make_images.py and render_switches.py. w and h: in a window
 // 1080 high.
-enum Img { BezelLeft, BezelRight, SheenLeft, SheenRight, DialRotor, DialTorque, DialTemp, Hub, Scope, kImgs };
+enum Img {
+    BezelLeft,
+    BezelRight,
+    SheenLeft,
+    SheenRight,
+    DialRotor,
+    DialTorque,
+    DialTemp,
+    Hub,
+    Scope,
+    StartPlate,
+    LampOff,
+    LampGreen,
+    LampAmber,
+    ToggleOff,
+    ToggleOn,
+    GuardOff,
+    GuardOn,
+    KnobIdle,
+    KnobFly,
+    kImgs
+};
 constexpr struct {
     const char* name;
     double w, h;
-} kImages[] = {{"bezel_left", 392, 420},  {"bezel_right", 248, 476}, {"sheen_left", 392, 420},
-               {"sheen_right", 248, 476}, {"dial_rotor", 72, 72},    {"dial_torque", 72, 72},
-               {"dial_temp", 72, 72},     {"hub", 14, 14},           {"scope", 176, 176}};
+} kImages[] = {{"bezel_left", 392, 420}, {"bezel_right", 248, 476}, {"sheen_left", 392, 420}, {"sheen_right", 248, 476},
+               {"dial_rotor", 72, 72},   {"dial_torque", 72, 72},   {"dial_temp", 72, 72},    {"hub", 14, 14},
+               {"scope", 176, 176},      {"start_plate", 480, 214}, {"lamp_off", 96, 24},     {"lamp_green", 96, 24},
+               {"lamp_amber", 96, 24},   {"toggle_off", 52, 72},    {"toggle_on", 52, 72},    {"guard_off", 52, 84},
+               {"guard_on", 52, 84},     {"knob_idle", 64, 64},     {"knob_fly", 64, 64}};
 static_assert(std::size(kImages) == kImgs);
 constexpr int kImageSizes = 3;
 
