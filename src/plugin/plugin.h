@@ -114,6 +114,7 @@ private:
     bool halfDone_ = false;  // left before the engine ran
     bool runs_ = true;       // what the game's engine was last told
     bool keyDown_ = false;
+    double turned_ = -1;  // the speed the real rotor was given last, -1 none
     DWORD keySince_ = 0, nextEngine_ = 0, nextHint_ = 0;
 
     // ---- failures you test ----
@@ -164,7 +165,7 @@ private:
     void enter();
 
     bool sense(fl::Sense& s);
-    void coldStart(fl::Sense& s);
+    void coldStart(fl::Sense& s, fl::V3 pos);
     void vibrate(const fl::Sense& s);
     void testFailures(const fl::Sense& s);
     void runSystems(fl::Sense& s, fl::V3 pos);

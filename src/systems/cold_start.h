@@ -27,9 +27,10 @@ public:
     bool lit() const { return stage == Off || stage >= LightUp; }  // the game's engine should run
     bool ready() const { return ready_ > 0; }                      // just done
 
-    void begin() {
+    void begin(double turning = 0) {  // turning: how fast the rotor still is
         *this = ColdStart();
         stage = Dark;
+        rotor = fl::clamp(turning, 0, 1);
     }
     void reset() { *this = ColdStart(); }
 
@@ -109,20 +110,28 @@ private:
             default: return nullptr;  // nothing to do but wait
         }
     }
+    // The rotor is heavy: it creeps at first, one turn in some seconds, and gathers speed the faster it already is.
+    static constexpr double kCreep = 0.03, kSlow = 0.65;
+    void turn(double dt, double most) {
+        if (rotor > most) return coast(dt);
+        rotor = std::min(most, rotor + dt * (0.012 + 0.25 * rotor) * std::min(1.0, (most - rotor) * 8 + 0.1));
+    }
+    void coast(double dt) { rotor = std::max(0.0, rotor - dt * (0.01 + 0.12 * rotor)); }
+
     const char* run(const In& in, double dt) {
         const auto go = [&](double& v, double target, double tau) { v += (target - v) * std::min(1.0, dt / tau); };
         switch (stage) {
-            case Off:
-            case Dark: break;
+            case Off: break;
+            case Dark:
             case Battery:
                 go(n1, 0, 3);
-                go(rotor, 0, 4);
+                coast(dt);
                 go(temp, 0, 20);
                 break;
             case Cranking:
                 go(n1, 0.24, 3);
                 go(temp, 0, 5);  // air through it cools it
-                go(rotor, 0, 4);
+                turn(dt, n1 > 0.09 ? kCreep : 0);
                 if (time_ > kStarter) return to(Battery, "the starter gives up");
                 break;
             case LightUp:
@@ -130,24 +139,24 @@ private:
                     dry_ = true;
                     return to(Battery, "no light-up");
                 }
-                go(n1, 0.68, 2.5);
+                go(n1, n1 < kIdle ? 0.68 : kIdle, 2.5);
                 go(temp, n1 < 0.45 ? peak_ : in.warm, n1 < 0.45 ? 0.6 : 1.5);
-                go(rotor, 0.65 * fl::clamp((n1 - 0.25) / 0.35, 0, 1), 0.8);
+                turn(dt, n1 > 0.25 ? kSlow : kCreep);
                 if (temp > kTooHot) {
                     hot_ = true;
                     return to(Battery, "hot start, fuel cut");
                 }
-                if (n1 >= kIdle) return to(Idle, "idle");
+                if (n1 >= kIdle && rotor > kSlow - 0.03) return to(Idle, "idle");
                 break;
             case Idle:
                 go(n1, kIdle, 1);
                 go(temp, in.warm, 1.5);
-                go(rotor, 0.65, 0.8);
+                turn(dt, kSlow);
                 break;
             case RunUp:
                 go(n1, 0.85, 1.5);
                 go(temp, in.warm, 1.5);
-                rotor = std::min(1.0, rotor + 0.1 * dt);
+                rotor = std::min(1.0, rotor + 0.08 * dt);
                 if (rotor >= 0.98) {
                     reset();
                     ready_ = 4;

@@ -56,12 +56,37 @@ int main() {
         s.press();
         check(s.until([&] { return s.c.cue() == "FUEL"; }), "the starter turns it up to 15 %", s.c.n1);
         s.press();
+        check(s.c.rotor > 0.003 && s.c.rotor < 0.05, "the blades have just begun to creep", s.c.rotor);
+        s.until([] { return false; }, 3);
+        check(s.c.rotor < 0.12, "3 s after the fuel they are still slow", s.c.rotor);
         check(s.c.lit(), "fuel: now the game's engine may run", s.c.n1);
         check(s.finish() && s.c.ready() && s.c.lit(), "idle, throttle, ready", s.time);
         check(s.hottest < 1, "it never gets too hot", s.hottest);
-        check(s.time > 10 && s.time < 25, "the whole start, seconds", s.time);
+        check(s.time > 15 && s.time < 30, "the whole start, seconds", s.time);
         s.until([] { return false; }, 5);
         check(!s.c.ready() && s.c.cue().empty(), "the last message goes away", 0);
+    }
+    {
+        Start s;
+        s.c.begin(0.8);
+        double was = s.c.rotor, least = 1;
+        for (int i = 0; i < 1200; ++i) {
+            s.frame();
+            least = std::min(least, was - s.c.rotor);
+            was = s.c.rotor;
+        }
+        check(least >= 0 && was < 0.1, "a rotor that still turns runs down by itself", was);
+    }
+    {
+        Start s;
+        s.crank();
+        double most = 0, was = 0;
+        while (s.c.on() && s.time < 60) {
+            if (s.c.cue() == "FUEL" || s.c.stage == S::Idle) s.in.press = true;
+            s.frame();
+            if (s.c.on()) most = std::max(most, std::fabs(s.c.rotor - was) / s.in.dt), was = s.c.rotor;
+        }
+        check(most < 0.2, "the rotor never jumps, fastest gain a second", most);
     }
     {
         Start s;

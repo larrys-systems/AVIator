@@ -118,7 +118,7 @@ void Plugin::frame() {
     else
         scanner_.off();
     testFailures(s);
-    coldStart(s);
+    coldStart(s, pos);
     runSystems(s, pos);
     breakParts(s);
     followFire(s);
@@ -326,7 +326,7 @@ bool Plugin::sense(fl::Sense& s) {
     // Scripts miss a frame now and then; the helicopter doesn't. The game's clock says how long it really was.
     const int timer = call<int>(GET_GAME_TIMER), gone = timer - lastTimer_;
     lastTimer_ = timer;
-    if (pilot_.active && gone * 0.001 > s.dt * 1.6 && gone < 250) {
+    if ((pilot_.active || cold_.on()) && gone * 0.001 > s.dt * 1.6 && gone < 250) {
         s.dt = gone * 0.001;
         ++skipped_;
     }
@@ -360,14 +360,21 @@ bool Plugin::sense(fl::Sense& s) {
 }
 
 // Until the engine is started by hand, the game's stays off and the helicopter down.
-void Plugin::coldStart(fl::Sense& s) {
+void Plugin::coldStart(fl::Sense& s, fl::V3 pos) {
     const bool wanted = cfg_.on(cfg::ManualStart) && cfg_.on(cfg::Enabled), was = cold_.on();
+    double real = -1;  // how fast the game's rotor turns
+    if (wantCold_ || cold_.on()) {
+        tank_.read(pos, heli_->key, now_);  // finds the helicopter
+        real = game::rotorSpeed(tank_.image(), tank_.entity(), 0);
+    }
     if (wantCold_) {
         wantCold_ = false;
+        if (wanted) log("cold start: the rotor turns at %.0f %%", real * 100);
         const bool can = canBlock_ && nativeExists(SET_VEHICLE_ENGINE_ON) && cfg_.n(cfg::StartKey);
         if (wanted && !can) log("cold start: needs a key, and a game version that lets the engine be stopped");
-        if (wanted && can && !s.inAir && fl::len(s.vel) < 1 && s.engine && s.rotor) {
-            cold_.begin();
+        if (wanted && can && !s.inAir && fl::len(s.vel) < 1 && s.engine && s.rotor && real < 0.5) {
+            cold_.begin(std::max(real, 0.0));
+            turned_ = -1;
             nextEngine_ = now_;
             nextHint_ = now_ + 500;
             log("cold start: begins");
@@ -382,8 +389,8 @@ void Plugin::coldStart(fl::Sense& s) {
     in.fuel = failures_.fuel() > 0.01 && (s.engineHealth < 0 || s.engineHealth > 0.05);
     const char* news = cold_.tick(in);
     if (news) {
-        log("cold start: %s (N1 %.0f %%, temperature %.2f, the game's engine %s)", news, cold_.n1 * 100, cold_.temp,
-            s.engine ? "drives" : "doesn't drive");
+        log("cold start: %s (N1 %.0f %%, temperature %.2f, rotor: wanted %.1f %%, the game's %.1f %%)", news,
+            cold_.n1 * 100, cold_.temp, turned_ * 100, real * 100);
         nextHint_ = now_;
     }
     if (in.hold) keyDown_ = false;
@@ -397,6 +404,9 @@ void Plugin::coldStart(fl::Sense& s) {
     }
     if (!cold_.on()) return;
     if (!cold_.lit()) s.engine = false;
+    turned_ =
+        real < 0 ? -1 : cold_.rotor;  // the blades you see follow the start; where they can't, the game turns them
+    for (int part = 0; part < 2 && turned_ >= 0; ++part) game::turnRotor(tank_.image(), tank_.entity(), part, turned_);
     s.up = 0;
     call<uint64_t>(DISABLE_CONTROL_ACTION, 0, FLY_UP, 1);
     // Without a display, or before it has power, the next step comes as a message.
