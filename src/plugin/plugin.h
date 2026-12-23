@@ -17,6 +17,7 @@
 #include "game/tank.h"
 #include "game/vicehook.h"
 #include "plugin/cockpit.h"
+#include "plugin/left_running.h"
 #include "plugin/screen.h"
 #include "settings/settings.h"
 #include "settings/store.h"
@@ -81,6 +82,7 @@ private:
     Vibration vibration_;
     game::Shaker shaker_;
     ColdStart cold_;
+    LeftRunning leftRunning_;
     Speaker speaker_{cfg_};
     Cockpit cockpit_{cfg_, pilot_, failures_, scanner_, speaker_};
     Screen screen_{cfg_};
@@ -109,10 +111,13 @@ private:
     bool welcomed_ = false;
 
     // ---- the cold start ----
-    bool onFoot_ = false;    // seen outside: a helicopter you sit in when the plugin is loaded keeps running
-    bool wantCold_ = false;  // just got in
-    bool halfDone_ = false;  // left before the engine ran
-    bool runs_ = true;       // what the game's engine was last told
+    bool onFoot_ = false;      // seen outside: a helicopter you sit in when the plugin is loaded keeps running
+    bool wantCold_ = false;    // just got in
+    bool halfDone_ = false;    // left before the engine ran
+    bool coldAnyway_ = false;  // you stopped it yourself, so it is off however fast the rotor still is
+    bool running_ = false;     // last frame: on its skids with the engine on
+    double turning_ = 1;       // and how fast the rotor was
+    bool runs_ = true;         // what the game's engine was last told
     bool keyDown_ = false;
     double turned_ = -1;  // the speed the real rotor was given last, -1 none
     DWORD keySince_ = 0, nextEngine_ = 0, nextHint_ = 0;

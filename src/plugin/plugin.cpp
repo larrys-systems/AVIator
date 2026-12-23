@@ -60,6 +60,7 @@ void Plugin::init() {
     shots_.init();
     speaker_.load(SettingsStore::folder() + L"sounds\\");
     tank_.init(getGameVersion(), getGameBase());
+    leftRunning_.init(getGameVersion(), getGameBase());
     cockpit_.init();
     canBlock_ = nativeExists(DISABLE_CONTROL_ACTION);
     canGuard_ = canBlock_ && nativeExists(GET_VEHICLE_ENGINE_HEALTH) && nativeExists(SET_VEHICLE_ENGINE_HEALTH);
@@ -83,6 +84,8 @@ void Plugin::frame() {
     switches();
     if (const Ent v = drivenVehicle(); !(v == vehicle_)) changeVehicle(v);
     if (!vehicle_.ok()) onFoot_ = true;
+    if (!cfg_.on(cfg::ManualStart) || !cfg_.on(cfg::Enabled)) leftRunning_.forget();
+    leftRunning_.tick(now_);
     if (!heli_) return;
 
     // Held in place by something else (noclip, a cutscene): leave it alone, and start fresh afterwards.
@@ -264,8 +267,12 @@ void Plugin::leave() {
     shaker_.stop();
     vibration_.reset();
     halfDone_ = cold_.on() && !cold_.lit();
-    if (halfDone_ && yes(DOES_ENTITY_EXIST, vehicle_))  // off, but whoever gets in next may start it
+    if (halfDone_ && yes(DOES_ENTITY_EXIST, vehicle_)) {  // off, but whoever gets in next may start it
+        if (nativeExists(KEEP_ENGINE_ON)) call<uint64_t>(KEEP_ENGINE_ON, vehicle_, 0);
         call<uint64_t>(SET_VEHICLE_ENGINE_ON, vehicle_, 0, 1, 0);
+    } else if (running_ && !wreck_ && cfg_.on(cfg::ManualStart) && cfg_.on(cfg::Enabled))
+        leftRunning_.keep(vehicle_, *heli_, turning_, now_);
+    running_ = false;
     cold_.reset();
     left_ = vehicle_;
     leftAt_ = now_;
@@ -291,10 +298,12 @@ void Plugin::enter() {
     saidOnBoard_ = -1;
     nextCount_ = now_;
     engineLost_ = 0;
-    const bool turning = same && now_ - leftAt_ <= 8000;
+    const bool turning = (same && now_ - leftAt_ <= 8000) || leftRunning_.is(vehicle_);
     cockpit_.enter(*heli_, vehicle_, turning);
     wantCold_ = onFoot_ && (!turning || halfDone_);
+    coldAnyway_ = halfDone_ && same;
     halfDone_ = false;
+    if (leftRunning_.is(vehicle_)) leftRunning_.forget();
     runs_ = true;
     shaker_.enter();
     damage_.enter(vehicle_);
@@ -362,17 +371,19 @@ bool Plugin::sense(fl::Sense& s) {
 // Until the engine is started by hand, the game's stays off and the helicopter down.
 void Plugin::coldStart(fl::Sense& s, fl::V3 pos) {
     const bool wanted = cfg_.on(cfg::ManualStart) && cfg_.on(cfg::Enabled), was = cold_.on();
+    const bool can = canBlock_ && nativeExists(SET_VEHICLE_ENGINE_ON) && cfg_.n(cfg::StartKey);
     double real = -1;  // how fast the game's rotor turns
-    if (wantCold_ || cold_.on()) {
+    const bool standing = !s.inAir && !pilot_.active && fl::len(s.vel) < 1;
+    if (wantCold_ || cold_.on() || (wanted && standing)) {
         tank_.read(pos, heli_->key, now_);  // finds the helicopter
         real = game::rotorSpeed(tank_.image(), tank_.entity(), 0);
     }
     if (wantCold_) {
         wantCold_ = false;
         if (wanted) log("cold start: the rotor turns at %.0f %%", real * 100);
-        const bool can = canBlock_ && nativeExists(SET_VEHICLE_ENGINE_ON) && cfg_.n(cfg::StartKey);
+        if (wanted && nativeExists(KEEP_ENGINE_ON)) call<uint64_t>(KEEP_ENGINE_ON, vehicle_, 1);
         if (wanted && !can) log("cold start: needs a key, and a game version that lets the engine be stopped");
-        if (wanted && can && !s.inAir && fl::len(s.vel) < 1 && s.engine && s.rotor && real < 0.5) {
+        if (wanted && can && !s.inAir && fl::len(s.vel) < 1 && s.engine && s.rotor && (real < 0.5 || coldAnyway_)) {
             cold_.begin(std::max(real, 0.0));
             turned_ = -1;
             nextEngine_ = now_;
@@ -387,7 +398,16 @@ void Plugin::coldStart(fl::Sense& s, fl::V3 pos) {
     in.hold = keyDown_ && now_ - keySince_ > 1000;
     in.away = s.inAir && fl::len(s.vel) > 2;
     in.fuel = failures_.fuel() > 0.01 && (s.engineHealth < 0 || s.engineHealth > 0.05);
-    const char* news = cold_.tick(in);
+    const char* news = nullptr;
+    if (pressed_.start && wanted && can && !cold_.on() && standing && s.engine && s.rotor) {
+        const double temp = failures_.status.temp;
+        news = cold_.shutDown(real < 0 ? 1 : real, temp < 0 ? in.warm : temp);
+        turned_ = -1;
+        in.press = false;
+    } else
+        news = cold_.tick(in);
+    running_ = standing && s.engine && s.rotor && cold_.lit();
+    turning_ = real < 0 ? 1 : real;
     if (news) {
         log("cold start: %s (N1 %.0f %%, temperature %.2f, rotor: wanted %.1f %%, the game's %.1f %%)", news,
             cold_.n1 * 100, cold_.temp, turned_ * 100, real * 100);
@@ -411,7 +431,7 @@ void Plugin::coldStart(fl::Sense& s, fl::V3 pos) {
     call<uint64_t>(DISABLE_CONTROL_ACTION, 0, FLY_UP, 1);
     // Without a display, or before it has power, the next step comes as a message.
     if ((cold_.power() && cfg_.n(cfg::Hud)) || !cold_.good() || !due(now_, nextHint_)) return;
-    nextHint_ = now_ + 15000;
+    nextHint_ = now_ + (cold_.stopping() ? 3600000 : 15000);  // you know that you switched it off
     const std::string key = cfg::keyName(cfg_.n(cfg::StartKey));
     showNotification(
         ("AVIator: " + key + ": " + cold_.cue() + (cold_.power() ? "" : ". Hold it: starts by itself")).c_str());

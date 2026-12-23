@@ -1,5 +1,5 @@
 // Starting the engine by hand, one key for every step: battery, starter, fuel at 15 %, throttle. Fuel too early and it
-// starts too hot. No game code: see tests/cold_start_test.cpp.
+// starts too hot. The same key stops it: idle, fuel cut, battery off. No game code: see tests/cold_start_test.cpp.
 #pragma once
 #include <algorithm>
 #include <cmath>
@@ -33,6 +33,16 @@ public:
         rotor = fl::clamp(turning, 0, 1);
     }
     void reset() { *this = ColdStart(); }
+    // The first step of stopping it. turning: the rotor, warm: the temperature it has.
+    const char* shutDown(double turning, double warm) {
+        begin(turning);
+        stage = Idle;
+        n1 = 0.85;
+        temp = warm;
+        stopping_ = true;
+        return "throttle to idle";
+    }
+    bool stopping() const { return stopping_; }
 
     // What happened, for the log and the notifications, null nothing.
     const char* tick(const In& in) {
@@ -54,10 +64,10 @@ public:
     std::string cue() const {
         switch (stage) {
             case Dark: return "BATTERY";
-            case Battery: return "STARTER";
+            case Battery: return stopping_ ? "BATTERY OFF" : "STARTER";
             case Cranking: return fuelNow() ? "FUEL" : "WAIT";
             case LightUp: return "LIGHT-UP";
-            case Idle: return "THROTTLE";
+            case Idle: return stopping_ ? "CUT THE FUEL" : "THROTTLE";
             case RunUp: return "WAIT FOR ROTOR";
             default: return ready() ? "READY" : "";
         }
@@ -65,6 +75,7 @@ public:
     std::string note(const std::string& key) const {
         char b[96];
         switch (stage) {
+            case Idle: return stopping_ ? key + ", or hold it: back to full" : key;
             case Battery:
                 std::snprintf(b, sizeof b, "%s%s",
                               hot_   ? "Hot start. Cool it: "
@@ -89,7 +100,7 @@ public:
 private:
     static constexpr double kCool = 0.3, kIdle = 0.62, kStarter = 25;  // the starter gives up after that, seconds
     double time_ = 0, ready_ = 0, peak_ = 0, away_ = 0;                // time_: in this stage
-    bool hot_ = false, dry_ = false;
+    bool hot_ = false, dry_ = false, stopping_ = false;
 
     bool fuelNow() const { return stage == Cranking && n1 >= kFuelAt && temp <= kCool; }
     const char* to(Stage s, const char* what) {
@@ -99,14 +110,19 @@ private:
     }
     const char* press() {
         switch (stage) {
-            case Dark: return to(Battery, "battery on");
-            case Battery: hot_ = dry_ = false; return to(Cranking, "starter");
+            case Dark: stopping_ = false; return to(Battery, "battery on");
+            case Battery:
+                if (stopping_) return to(Dark, "battery off");
+                hot_ = dry_ = false;
+                return to(Cranking, "starter");
             case Cranking:
                 // The less air goes through, the hotter it burns; what is still hot from the last time adds to it.
                 peak_ = n1 < 0.12 ? 1.05 + (0.12 - n1) * 4 : std::max(0.7, 1 - (n1 - 0.12) * 5);
                 peak_ += std::max(0.0, temp - kCool);
                 return to(LightUp, "fuel");
-            case Idle: return to(RunUp, "throttle open");
+            case Idle:
+                if (stopping_) return to(Battery, "fuel cut");
+                return to(RunUp, "throttle open");
             default: return nullptr;  // nothing to do but wait
         }
     }

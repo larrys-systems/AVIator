@@ -113,6 +113,30 @@ int main() {
         s.until([] { return false; }, 1);
         check(s.c.stage == S::Battery && !s.c.lit(), "an empty tank doesn't light", s.c.stage);
     }
+    {
+        Start s;
+        s.c.reset();
+        s.c.shutDown(1, 0.4);
+        check(s.c.on() && s.c.lit() && s.c.rotor == 1, "stopping: first to idle, the engine still runs", s.c.rotor);
+        s.until([] { return false; }, 8);
+        check(std::fabs(s.c.rotor - 0.65) < 0.02 && s.c.lit(), "the rotor settles at idle", s.c.rotor);
+        s.press();
+        check(!s.c.lit() && s.c.power(), "fuel cut: the engine is off, the displays still on", s.c.stage);
+        s.until([] { return false; }, 5);
+        check(s.c.rotor > 0.2 && s.c.rotor < 0.5, "the blades coast down slowly", s.c.rotor);
+        s.press();
+        check(!s.c.power(), "battery off", s.c.stage);
+        s.until([] { return false; }, 25);
+        check(s.c.rotor == 0, "and at last they stand still", s.c.rotor);
+        s.crank();
+        s.until([&] { return s.c.cue() == "FUEL"; });
+        s.press();
+        check(s.finish() && s.c.ready(), "it starts again", s.time);
+        s.c.shutDown(1, 0.4);
+        s.in.hold = true;
+        s.frame();
+        check(!s.c.on() && s.c.lit(), "held while it idles: it keeps running", s.c.stage);
+    }
     for (int n = 0; n < 7; ++n) {
         Start s;
         for (int i = 0; i < n; ++i) {
