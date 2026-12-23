@@ -40,6 +40,13 @@ inline double clamp(double v, double lo, double hi) {
     return std::min(hi, std::max(lo, v));
 }
 
+// How dense the air is at a height above the sea, as a share of what it is down there (standard atmosphere).
+// strength: 0 the same everywhere, 1 real, 2 as if you were twice as high.
+inline double airAt(double z, double strength) {
+    const double h = std::isfinite(z) ? clamp(z, 0, 9000) * strength : 0;
+    return std::pow(1 - 2.25577e-5 * std::min(h, 9000.0), 4.25588);
+}
+
 struct M3 {  // the body axes, in world space
     V3 r{1, 0, 0}, f{0, 1, 0}, u{0, 0, 1};
     V3 toWorld(V3 b) const { return r * b.x + f * b.y + u * b.z; }
@@ -91,6 +98,7 @@ struct Effects {
     double lift = 1;   // times the rotor's thrust for the same blade angle, and its stall limit (ice, a damaged blade)
     double drag = 1;   // times the air resistance
     double load = 1;   // times the helicopter's mass in the table (fuel on board)
+    double air = 1;    // times the density of the air at sea level: airAt
     double shake = 0;  // 0..1, the body trembles, on top of what the flight model shakes by itself
     double heavy = 0;  // 0..1, no hydraulics: the stick moves less, slower, and pulls back
     bool pedalsStuck = false;  // the tail rotor keeps the push it had: stuckAt
@@ -103,6 +111,7 @@ inline void mix(Effects& a, const Effects& b) {
     a.lift *= b.lift;
     a.drag *= b.drag;
     a.load *= b.load;
+    a.air *= b.air;
     a.shake = std::min(1.0, a.shake + b.shake);
     a.heavy = std::max(a.heavy, b.heavy);
     a.wind = a.wind + b.wind;
@@ -163,11 +172,15 @@ public:
     // How much of the usual help there is from the engine: 1 it carries the rotor, 0 too weak to matter, that's a
     // glide.
     static double alive(const Effects& fx) { return clamp((fx.power * fx.drive * fx.drive - 0.05) / 0.35, 0, 1); }
-    // Power to hover out of ground effect, as a share of what a sound helicopter of the usual weight needs.
-    static double toHover(const Effects& fx) { return std::pow(std::max(fx.load, 0.1), 1.5) + rough(fx); }
+    // Power to hover out of ground effect, as a share of what a sound helicopter of the usual weight needs. Thin air
+    // costs a little more: a faster wash, but less drag on the blades.
+    static double toHover(const Effects& fx) {
+        return std::pow(std::max(fx.load, 0.1), 1.5) * std::pow(fx.air, -0.25) + rough(fx);
+    }
     // What the air does to a body moving through it (body axes), m/s2.
     V3 drag(V3 air, const Effects& fx, const Tuning& t) const {
-        const double k = 0.5 * kRho * t.drag * len(air) * fx.drag / (h_.mass * fx.load), c = 0.020 * fx.drag;
+        const double k = 0.5 * kRho * fx.air * t.drag * len(air) * fx.drag / (h_.mass * fx.load),
+                     c = 0.020 * fx.air * fx.drag;
         return {-air.x * (k * h_.flatPlate * 6 + c), -air.y * (k * h_.flatPlate + c),
                 -air.z * k * h_.flatPlate * (air.z < 0 ? 9 : 5)};
     }
@@ -195,11 +208,13 @@ private:
         seed_ ^= seed_ << 5;
         return double(seed_) / 2147483648.0 - 1.0;
     }
-    double shaftPower(double thrust, double vi, double vc, double mu, double rpm, double loading = 0) const {
+    double shaftPower(double thrust, double vi, double vc, double mu, double rpm, double loading = 0,
+                      double density = 1) const {
         const double tip = kTip * rpm;
         // Blades worked close to the stall drag much more: what costs you the rotor when you pull too hard.
         const double load = std::max(0.0, loading - 0.10), cd = kCd0 * std::min(15.0, 1 + 1000 * load * load);
-        return thrust * (1.15 * vi + vc) + kRho * area_ * tip * tip * tip * sigma_ * cd / 8 * (1 + 4.65 * mu * mu);
+        return thrust * (1.15 * vi + vc) +
+               kRho * density * area_ * tip * tip * tip * sigma_ * cd / 8 * (1 + 4.65 * mu * mu);
     }
 
     void sub(const Controls& c, const M3& m, double height, const Tuning& t, double dt) {
@@ -213,6 +228,8 @@ private:
         out.airspeed = speed;
 
         // ---- rotor ----
+        // The same weight in thin air: more blade angle and a faster wash. lamHover, ctHover: a hover up here.
+        const double lamHover = lamHover_ / std::sqrt(c.fx.air), ctHover = 0.075 * sigma_ / c.fx.air;
         const double tip = kTip * std::max(rpm_, 0.2);
         const double mu = std::sqrt(air.x * air.x + air.y * air.y) / tip;
         const double lamC = air.z / tip;
@@ -236,7 +253,7 @@ private:
         // side ends it, so fly out of it. It needs a powered rotor and a real descent (a hard turn at a steep bank
         // isn't one), and it never starts in a landing flare, below 25 m. One from higher up follows you all the way
         // down.
-        const double x = lamC / lamHover_, wash = lamHover_ * kTip,
+        const double x = lamC / lamHover, wash = lamHover * kTip,
                      across = std::max(mu * tip, std::hypot(vel.x - c.fx.wind.x, vel.y - c.fx.wind.y)),
                      fed = 0.6 * clamp(ring_ - 0.25, 0, 0.6);  // fed: once it has formed, less sink keeps it going
         const double feeds = t.vortexRing <= 0 || !c.engine || !c.rotor
@@ -252,31 +269,32 @@ private:
             const double most = std::max(0.15, 1 + 0.25 * std::max(0.0, 1 - bite) - 0.4 * bite +
                                                    0.4 * bite * clamp((-x - 1) / (0.6 + 0.3 * bite), 0, 1.5) -
                                                    0.3 * bite * std::max(0.0, c.collective - 0.5));
-            ct += (std::min(ct, 0.075 * sigma_ * most) - ct) * ring_;
+            ct += (std::min(ct, ctHover * most) - ct) * ring_;
         }
 
         double lamTarget = std::max(ct, 0.0) / (2 * std::sqrt(mu * mu + lam * lam + 1e-6));
         // Coming down into its own wash at low forward speed: momentum theory has no answer there, so measured data.
-        const double slow = clamp(1.4 - mu / lamHover_, 0, 1);
+        const double slow = clamp(1.4 - mu / lamHover, 0, 1);
         if (x < 0 && slow > 0) {
             const double xx = std::max(x, -2.0);
-            const double li = lamHover_ * (1 + xx * (-1.125 + xx * (-1.372 + xx * (-1.718 + xx * -0.655))));
+            const double li = lamHover * (1 + xx * (-1.125 + xx * (-1.372 + xx * (-1.718 + xx * -0.655))));
             const double w = slow * clamp((2.4 + x) / 0.4, 0, 1);
-            lamTarget += (std::min(li, 2 * lamHover_) * std::sqrt(clamp(ct / (0.075 * sigma_), 0, 2)) - lamTarget) * w;
+            lamTarget += (std::min(li, 2 * lamHover) * std::sqrt(clamp(ct / ctHover, 0, 2)) - lamTarget) * w;
         }
         if (t.groundEffect > 0) {
             const double hub = std::max(height, 0.0) + 0.35 * h_.radius + 1.0, q = h_.radius / (4 * hub);
-            const double fade = 1 / (1 + std::pow(mu / std::max(lamHover_, 1e-3), 2));
+            const double fade = 1 / (1 + std::pow(mu / std::max(lamHover, 1e-3), 2));
             lamTarget *= 1 - std::min(0.4, q * q * 1.6) * fade * t.groundEffect;
         }
-        lamI_ += (clamp(lamTarget, 0, 4 * lamHover_) - lamI_) * std::min(1.0, dt / 0.08);
+        lamI_ += (clamp(lamTarget, 0, 4 * lamHover) - lamI_) * std::min(1.0, dt / 0.08);
 
-        const double thrust = ct * kRho * area_ * tip * tip * strain_ * (c.rotor ? 1 : 0);
+        const double thrust = ct * kRho * c.fx.air * area_ * tip * tip * strain_ * (c.rotor ? 1 : 0);
         const double p = shaftPower(thrust, lamI_ * tip, air.z, mu, rpm_,
-                                    c.engine ? (help < 1 ? loading * (1 - help) : 0) : loading) +
+                                    c.engine ? (help < 1 ? loading * (1 - help) : 0) : loading, c.fx.air) +
                          rough(c.fx) * powerHover_ * rpm_ * rpm_ * rpm_;
         // Governor: the engine gives what holds 100% rpm, up to what it has. Beyond that the rotor slows down.
-        const double avail = c.engine && c.rotor ? powerHover_ * h_.power * t.power * c.fx.power * c.fx.drive : 0;
+        const double avail =
+            c.engine && c.rotor ? powerHover_ * h_.power * t.power * c.fx.power * c.fx.drive * c.fx.air : 0;
         const double engine = clamp(p + (1 - rpm_) * 6 * powerHover_, 0, avail);
         // A healthy engine never lets the rotor bog down: asked for too much for too long, you get less lift instead,
         // and all of it back as soon as you ask for less. Only a dead engine can cost you the rotor.

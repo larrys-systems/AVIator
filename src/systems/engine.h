@@ -25,6 +25,7 @@ struct In {
     double health = -1;    // the game's engine health 0..1, -1 unknown
     double tank = -1;      // the game's own tank 0..1, -1 unknown: then ours is worked out here
     bool burning = false;  // the game says it is on fire
+    double density = 1;    // of the air, see fl::airAt
 };
 struct Out {  // engine false: it has stopped. fill: what the game's tank should hold from now on, -1 leave it
     fl::Effects fx;
@@ -85,7 +86,7 @@ public:
         fire(level(a, sys::EngineFire), in.burning, in.standing, dt);
         const bool out = a.on(sys::EngineOut), turning = in.running && !out && !flame_ && !cooked_ && !burnt_;
         fuel(level(a, sys::FuelLeak), torque * rpm, turning, in.standing, game, s, dt);
-        heat(a, torque, turning, air, rain, s, dt);
+        heat(a, torque / clamp(sane(in.density, 1), 0.1, 1), turning, air, rain, s, dt);
         const bool dead = out || flame_ || cooked_ || burnt_;
 
         // ---- what is left of its power ----

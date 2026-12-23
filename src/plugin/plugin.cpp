@@ -419,6 +419,7 @@ void Plugin::runSystems(fl::Sense& s, fl::V3 pos) {
     in.burning = fire_.burning;
     countPassengers();
     in.passengers = passengers_;
+    in.density = fl::airAt(pos.z, cfg_[cfg::ThinAir]);
     if (cfg_.on(cfg::Birds) && s.rotor && !pilot_.gameRotorDead && (s.engine || s.inAir))  // it has to turn
         in.bird =
             birds_.tick(call<Ent>(PLAYER_PED_ID), pos, s.m, heli_->radius, birds::hub(heli_->radius, rest_), now_);
@@ -702,8 +703,8 @@ void Plugin::logDebug(const fl::Sense& s) {
     const sys::Status& y = failures_.status;
     const fl::Effects& x = s.fx;
     log("sys hdg %.0f turn %.0f tilt %.0f | fuel %.2f (%.0f min) temp %.2f | power %.2f drive %.2f lift %.2f drag %.2f "
-        "load %.2f shake %.2f heavy %.2f%s | wind %.1f %.1f %.1f rain %.2f ice %.2f",
+        "load %.2f shake %.2f heavy %.2f%s | wind %.1f %.1f %.1f rain %.2f ice %.2f air %.3f",
         heading(s.m.f), turn_, std::acos(fl::clamp(s.m.u.z, -1, 1)) / fl::kDeg, y.fuel, y.fuelMinutes, y.temp, x.power,
         x.drive, x.lift, x.drag, x.load, x.shake, x.heavy, x.pedalsStuck ? " pedals stuck" : "", x.wind.x, x.wind.y,
-        x.wind.z, y.rain, y.ice);
+        x.wind.z, y.rain, y.ice, x.air);
 }
