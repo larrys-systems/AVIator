@@ -5,6 +5,9 @@ AVIator is not stable yet, so its versions start with 0. The ones up to 0.17.0 w
 ## Unreleased
 
 - Bird strikes are real: one only happens when one of the game's own birds goes through your main rotor. They no longer come at random.
+- Cockpit sounds built like the ones in real helicopters: a chime before failure warnings, one for red and one for amber
+- "Check height" with its chime when you sink through a height you choose (`check_height`, 40 m)
+- Rotor tones like in an EC135: slow and falling when the rotor is too slow, fast and rising when it is too fast
 
 ## 0.18.0 (2026-12-23)
 

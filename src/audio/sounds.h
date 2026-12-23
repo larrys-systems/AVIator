@@ -53,6 +53,20 @@ inline bool loadWav(const std::wstring& path, Clip& c) {
     return format && !c.pcm.empty();
 }
 
+// One after the other, at the rate of the second.
+inline Clip join(const Clip& a, const Clip& b) {
+    Clip c;
+    c.name = b.name;
+    c.rate = b.rate;
+    const double step = double(a.rate) / b.rate;
+    for (double at = 0; at + 1 < double(a.pcm.size()); at += step) {
+        const size_t i = size_t(at);
+        c.pcm.push_back(int16_t(a.pcm[i] + (a.pcm[i + 1] - a.pcm[i]) * (at - double(i))));
+    }
+    c.pcm.insert(c.pcm.end(), b.pcm.begin(), b.pcm.end());
+    return c;
+}
+
 class Channel {
 public:
     bool busy() const { return s_ && s_->playing && !(s_->hdr.dwFlags & WHDR_DONE); }

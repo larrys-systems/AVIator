@@ -30,15 +30,16 @@ public:
     }
     void say(const guide::Say& s) {
         if (!s.clip || !wanted(s) || !audible() || (voice_.busy() && s.rank <= rank_)) return;
-        play(voice_, s.clip);
+        play(voice_, s.clip, s.chime);
         rank_ = s.rank;
-        if (cfg_.on(cfg::DebugLog)) game::log("says: %s", s.clip);
+        if (cfg_.on(cfg::DebugLog)) game::log("says: %s%s", s.clip, s.chime ? ", after a chime" : "");
     }
-    void horn(bool on) {
-        if (!on || !audible()) {
+    void horn(const char* tone) {  // repeats it, null: silence
+        if (!tone || !audible()) {
             if (horn_.busy()) horn_.stop();
-        } else if (!horn_.busy())
-            play(horn_, "rotor_horn");
+        } else if (!horn_.busy() || tone != tone_)
+            play(horn_, tone);
+        tone_ = tone;
     }
     bool busy() const { return voice_.busy(); }
     void sample(const char* name) {
@@ -55,6 +56,7 @@ private:
     std::vector<snd::Clip> clips_;
     snd::Channel voice_, horn_;
     int rank_ = 0;
+    const char* tone_ = nullptr;
     bool wanted(const guide::Say& s) const {  // the switches on the menu's voice page
         const std::string c = s.clip;
         const auto ends = [&](const char* e) {
@@ -72,11 +74,13 @@ private:
         GetWindowThreadProcessId(GetForegroundWindow(), &pid);
         return cfg_.on(cfg::Voice) && pid == GetCurrentProcessId();
     }
-    void play(snd::Channel& c, const char* name) {
+    const snd::Clip* find(const char* name) const {
         for (const snd::Clip& k : clips_)
-            if (k.name == name) {
-                c.play(k, cfg_[cfg::Volume]);
-                return;
-            }
+            if (name && k.name == name) return &k;
+        return nullptr;
+    }
+    void play(snd::Channel& c, const char* name, const char* before = nullptr) {
+        const snd::Clip *k = find(name), *b = find(before);
+        if (k) c.play(b ? snd::join(*b, *k) : *k, cfg_[cfg::Volume]);
     }
 };

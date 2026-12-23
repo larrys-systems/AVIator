@@ -214,7 +214,10 @@ void Cockpit::warn(hud::Data& d, const fl::Sense& s, bool airborne) {
     if (coach_.on() && coach_.phase != autorot::Phase::Glide &&
         (a == hud::Alert::EngineOut || a == hud::Alert::FuelOut || a == hud::Alert::LowRotor))
         a = hud::Alert::None;
+    voice_.checkAt = cfg_[cfg::CheckHeight];
+    voice_.checkMute = coach_.on() || d.avoid;
     speaker_.say(voice_.tick(s.dt, a, d.agl, s.vel.z, airborne, guide_, spot_, cfg_.n(cfg::Guidance) == 2 && !d.avoid,
                              speaker_.busy(), warner_.anew));
-    speaker_.horn(d.flying && d.rpm < 0.9 && cfg_.on(cfg::Horn));
+    const char* tone = tone_.tick(d.flying, d.rpm);
+    speaker_.horn(cfg_.on(cfg::Horn) ? tone : nullptr);
 }

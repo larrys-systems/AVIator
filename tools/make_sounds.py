@@ -1,4 +1,4 @@
-# make_sounds.py <raw folder> <out folder>: trims, band-limits and evens out the spoken clips, and makes the rotor horn.
+# make_sounds.py <raw folder> <out folder>: trims, band-limits and evens out the spoken clips, and makes the chimes and rotor tones.
 import pathlib
 import sys
 import wave
@@ -39,15 +39,59 @@ for p in sorted(raw.glob("*.wav")):
     save(p.name, x / np.abs(x).max() * 0.9, rate)
 
 rate = 22050
-t = np.arange(int(rate * 0.62)) / rate  # low-rotor horn: two rising chirps
-x = np.zeros_like(t)
-for at in (0.0, 0.31):
-    q = (t - at) / 0.24
-    on = (q >= 0) & (q < 1)
-    ph = 2 * np.pi * (520 * (t - at) + 0.5 * 1500 * (t - at) ** 2)
-    x += on * np.sign(np.sin(ph)) * np.minimum(1, np.minimum(q, 1 - q).clip(0) * 25)
-f = np.fft.rfft(x)
-hz = np.fft.rfftfreq(len(x), 1 / rate)
-x = np.fft.irfft(f / np.sqrt(1 + (hz / 3500) ** 6), len(x))
-if not (out / "rotor_horn.wav").exists():
-    save("rotor_horn.wav", x / np.abs(x).max() * 0.55, rate)
+
+# The chimes follow "The design and production of auditory warnings for helicopters 1: the Sea King" (ISVR report AC527A,
+# 1986), figures 7 to 17. A pulse is a table of frequencies and weights, replayed faster for a higher note.
+# pulse: frequencies, weights, its own note, whether it fades slowly, delay of the upper half in s
+RED = [985, 1175, 1465, 1655, 1945, 2135, 2425], [300, 498, 630, 690, 982, 1026, 1119], 240, True, 0.05
+AMBER = [500, 900, 1200, 1400, 1500, 1550, 1575, 1590, 1595], [545, 347, 557, 641, 628, 626, 641, 656, 660], 225, True, 0
+HEIGHT = (
+    [600, 1000, 1400, 1800, 2000, 2100, 2150, 2175, 2190, 2200],
+    [2184, 298, 641, 730, 1099, 1073, 1009, 987, 976, 969],
+    200,
+    False,
+    0,
+)
+
+
+def pulse(kind, note):
+    freqs, weights, own, fades, delay = kind
+    k = note / own
+    length, rise = 0.15 / k, 0.025 / k
+    t = np.arange(int(length * rate)) / rate
+    x = np.zeros_like(t)
+    for i, (f, w) in enumerate(zip(freqs, weights)):
+        late = delay / k if i >= len(freqs) // 2 else 0
+        x += w * np.sin(2 * np.pi * f * k * t + 0.7 * i * i) * np.clip((t - late) / rise, 0, 1)
+    end = np.sin(np.clip((length - t) / (length - rise if fades else rise), 0, 1) * np.pi / 2)
+    return x * end ** (2 if fades else 1) / sum(weights)
+
+
+def chime(name, kind, notes, apart, quieter=()):  # quieter: dB, for the first ones
+    x = np.zeros(int((apart * len(notes) + 0.06) * rate))
+    for i, note in enumerate(notes):
+        p = pulse(kind, note) * 10 ** (-(quieter[i] if i < len(quieter) else 0) / 20)
+        at = int(i * apart * rate)
+        x[at : at + len(p)] += p[: len(x) - at]
+    make(name, x, 0.75)
+
+
+def tone(name, start, stop, length, gap, times):  # glides from one pitch to the other
+    t = np.arange(int(length * rate)) / rate
+    turns = start * t + (stop - start) * t * t / 2 / length
+    x = np.sin(2 * np.pi * turns) + 0.3 * np.sin(6 * np.pi * turns)
+    x *= np.clip(np.minimum(t, length - t) / 0.008, 0, 1)
+    make(name, np.tile(np.concatenate([x, np.zeros(int(gap * rate))]), times), 0.5)
+
+
+def make(name, x, loud):  # yours stay
+    if not (out / name).exists():
+        save(name, x / np.abs(x).max() * loud, rate)
+
+
+chime("chime_warning.wav", RED, [279, 279, 352, 352, 352, 352], 0.132, [8, 4, 0, 0, 4, 0])
+chime("chime_caution.wav", AMBER, [317, 317, 317, 330, 225], 0.153, [8, 4])
+chime("chime_height.wav", HEIGHT, [213, 242, 284], 0.161)  # notes: as heard in an AW101
+# An EC135 with Helionix: 600 to 460 Hz, slowly, and 1400 to 1470 Hz, quickly. How slowly and quickly is a guess.
+tone("rotor_horn.wav", 600, 460, 0.22, 0.18, 2)
+tone("rotor_high.wav", 1400, 1470, 0.07, 0.05, 4)

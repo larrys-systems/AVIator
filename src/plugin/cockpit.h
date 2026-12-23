@@ -36,6 +36,7 @@ private:
     guide::Judge judge_;
     guide::Voice voice_;
     guide::Spool spool_;
+    guide::RotorTone tone_;
     hud::Warner warner_;
     autorot::Coach coach_;
     traffic::Tcas tcas_;

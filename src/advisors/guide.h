@@ -249,9 +249,12 @@ private:
 struct Say {  // rank 3 cuts in on anything lower, the others wait their turn
     const char* clip = nullptr;
     int rank = 0;
+    const char* chime = nullptr;  // played right before it
 };
 class Voice {
 public:
+    double checkAt = 0;                    // metres: "check height" when you sink through it, 0 = never
+    bool checkMute = false;                // something else is talking you down
     static constexpr double kRemind = 60;  // a lasting condition: once when it begins, then not more often than this
     // busy: a clip is still playing. airborne: off the ground. anew: Warner::anew, this lasting condition has just
     // begun (again).
@@ -278,7 +281,10 @@ public:
                              : a == hud::Alert::Sink || a == hud::Alert::Obstacle || a == hud::Alert::Bank ? 3.5
                                                                                                            : 8);
                 waiting_ = -1;
-                return {clip(a), a == hud::Alert::PullUp ? 3 : 2};
+                // The chime only announces it. Repeats leave it out, so that they don't talk over the glide.
+                const bool first = t_ >= chimeNext_[int(a)];
+                chimeNext_[int(a)] = t_ + 20;
+                return {clip(a), a == hud::Alert::PullUp ? 3 : 2, first ? chime(a) : nullptr};
             }
         }
         // Heights, only while really going down. Passing several at once says the lowest.
@@ -309,6 +315,9 @@ public:
                 return {name[i], 1};
             }
         }
+        if (checkHeight(agl, vz, airborne, busy,
+                        (g.active && g.dist < 400) || (a != hud::Alert::None && !hud::lasting(a))))
+            return {"check_height", 1, "chime_height"};
         if (!cues || !g.active || !airborne || a != hud::Alert::None) {
             if (!g.active) said_ = nullptr, warned_ = false;
             return {};
@@ -340,9 +349,40 @@ public:
 private:
     double t_ = 0, held_ = 0, quiet_ = 9, sinceCue_ = 9, cueHeld_ = 0, waited_ = 0, next_[hud::kAlerts] = {};
     hud::Alert alert_ = hud::Alert::None;
-    bool armed_[10] = {}, warned_ = false;
-    int waiting_ = -1;
+    bool armed_[10] = {}, warned_ = false, checkArmed_ = false;
+    int waiting_ = -1, checks_ = 0;
+    double chimeNext_[hud::kAlerts] = {}, checkNext_ = 0;
     const char *cue_ = nullptr, *said_ = nullptr;
+    // Once when you sink through the height, and once more if you keep sinking.
+    bool checkHeight(double agl, double vz, bool airborne, bool busy, bool mute) {
+        const bool sinking = airborne && vz < -0.4;
+        if (checkAt <= 0 || agl > checkAt * 1.25 + 1) {
+            checkArmed_ = airborne && checkAt > 0;
+            checks_ = 0;
+        } else if (agl <= checkAt && checkArmed_) {
+            checkArmed_ = false;
+            checks_ = sinking ? 2 : 0;
+            checkNext_ = t_;
+        }
+        if (!sinking || mute || checkMute || t_ > checkNext_ + 1.5) checks_ = 0;  // or too late to be news
+        if (!checks_ || busy || t_ < checkNext_) return false;
+        --checks_;
+        checkNext_ = t_ + 2.03;  // as in the AW101
+        return true;
+    }
+    // Red ones and amber ones. What you have to react to at once comes without, like in a real ground warning system,
+    // and the low rotor has its tone.
+    static const char* chime(hud::Alert a) {
+        using A = hud::Alert;
+        switch (a) {
+            case A::EngineOut:
+            case A::EngineFire:
+            case A::FuelOut:
+            case A::TailRotor: return "chime_warning";
+            case A::BirdStrike: return "chime_caution";
+            default: return hud::lasting(a) ? "chime_caution" : nullptr;
+        }
+    }
     static const char* clip(hud::Alert a) {
         using A = hud::Alert;
         switch (a) {
@@ -371,33 +411,77 @@ private:
         }
     }
 };
-constexpr const char* kClips[] = {"pull_up",      "engine_failure",
-                                  "tail_rotor",   "low_rotor",
-                                  "vortex_ring",  "obstacle",
-                                  "sink_rate",    "bank_angle",
-                                  "overspeed",    "h1",
-                                  "h2",           "h3",
-                                  "h5",           "h10",
-                                  "h20",          "h30",
-                                  "h50",          "h100",
-                                  "h200",         "turn_left",
-                                  "turn_right",   "slow_down",
-                                  "descend",      "hold_height",
-                                  "climb",        "on_path",
-                                  "forward",      "back",
-                                  "left",         "right",
-                                  "stop_drift",   "over_spot",
-                                  "ease_down",    "spot_water",
-                                  "spot_uneven",  "perfect_landing",
-                                  "good_landing", "rough_landing",
-                                  "hard_landing", "auto_hover",
-                                  "hover_off",    "rotor_horn",
-                                  "engine_fire",  "fuel_out",
-                                  "bird_strike",  "gearbox",
-                                  "rotor_damage", "hydraulics",
-                                  "engine_hot",   "low_power",
-                                  "fuel_leak",    "fuel_low",
-                                  "pedals_stuck", "ice"};
+constexpr const char* kClips[] = {"pull_up",
+                                  "engine_failure",
+                                  "tail_rotor",
+                                  "low_rotor",
+                                  "vortex_ring",
+                                  "obstacle",
+                                  "sink_rate",
+                                  "bank_angle",
+                                  "overspeed",
+                                  "h1",
+                                  "h2",
+                                  "h3",
+                                  "h5",
+                                  "h10",
+                                  "h20",
+                                  "h30",
+                                  "h50",
+                                  "h100",
+                                  "h200",
+                                  "turn_left",
+                                  "turn_right",
+                                  "slow_down",
+                                  "descend",
+                                  "hold_height",
+                                  "climb",
+                                  "on_path",
+                                  "forward",
+                                  "back",
+                                  "left",
+                                  "right",
+                                  "stop_drift",
+                                  "over_spot",
+                                  "ease_down",
+                                  "spot_water",
+                                  "spot_uneven",
+                                  "perfect_landing",
+                                  "good_landing",
+                                  "rough_landing",
+                                  "hard_landing",
+                                  "auto_hover",
+                                  "hover_off",
+                                  "rotor_horn",
+                                  "engine_fire",
+                                  "fuel_out",
+                                  "bird_strike",
+                                  "gearbox",
+                                  "rotor_damage",
+                                  "hydraulics",
+                                  "engine_hot",
+                                  "low_power",
+                                  "fuel_leak",
+                                  "fuel_low",
+                                  "pedals_stuck",
+                                  "ice",
+                                  "check_height",
+                                  "chime_height",
+                                  "chime_warning",
+                                  "chime_caution",
+                                  "rotor_high"};
+
+// ---- the tone for a rotor that turns too slowly or too fast, null when it is fine ----
+class RotorTone {
+public:
+    const char* tick(bool flying, double rpm) {
+        high_ = flying && rpm > (high_ ? 1.06 : 1.075);
+        return !flying ? nullptr : rpm < 0.9 ? "rotor_horn" : high_ ? "rotor_high" : nullptr;
+    }
+
+private:
+    bool high_ = false;
+};
 
 // ---- rotor speed while the game has the helicopter: it can't be read, so it's worked out. In the log the game needs 4
 // to 7 s ----

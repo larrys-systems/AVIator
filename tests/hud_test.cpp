@@ -508,6 +508,75 @@ int main() {
             n += c.tick(0.025, Alert::EngineFire, 100, 0, true, g, s, true, false).clip != nullptr;
         check(n == 3, "ENGINE FIRE is repeated every 8 s, times in 20 s", n);
     }
+    {  // chimes: before the first announcement only, none on what needs a reaction at once
+        guide::Guide g;
+        guide::Spot s;
+        const auto chimes = [&](Alert a, double T) {
+            guide::Voice v;
+            std::vector<std::string> out;
+            for (double t = 0; t < T; t += 0.025)
+                if (const guide::Say c = v.tick(0.025, a, 100, 0, true, g, s, true, false); c.clip)
+                    out.push_back(c.chime ? c.chime : "");
+            return out;
+        };
+        const auto fire = chimes(Alert::EngineFire, 15);
+        check(fire.size() == 2 && fire[0] == "chime_warning" && fire[1].empty(), "engine fire: red chime once, said",
+              double(fire.size()));
+        const auto hot = chimes(Alert::EngineHot, 2);
+        check(hot.size() == 1 && hot[0] == "chime_caution", "engine hot: amber chime, said", double(hot.size()));
+        int late = 0;
+        for (Alert a : {Alert::PullUp, Alert::Sink, Alert::Bank, Alert::Obstacle, Alert::Vortex, Alert::LowRotor})
+            for (const std::string& c : chimes(a, 2)) late += !c.empty();
+        check(!late, "pull up, sink rate and the like: no chime in the way", late);
+    }
+    {  // check height
+        const auto sink = [&](double at, double from, double rate, double low, bool mute, double spot, Alert a) {
+            guide::Voice v;
+            guide::Guide g;
+            guide::Spot s;
+            v.checkAt = at;
+            v.checkMute = mute;
+            g.active = spot > 0;
+            g.dist = spot;
+            std::vector<double> said;
+            double talk = 0;
+            for (double t = 0; t < 40; t += 0.025) {
+                const double h = std::max(low, from + rate * t);
+                const guide::Say c = v.tick(0.025, a, h, h > low ? rate : 0, true, g, s, false, t < talk);
+                if (c.clip) talk = t + (c.chime ? 1.3 : 0.5);
+                if (c.clip && !std::strcmp(c.clip, "check_height")) said.push_back(h);
+            }
+            return said;
+        };
+        const auto n = [](const std::vector<double>& x) { return double(x.size()); };
+        auto x = sink(40, 80, -2, 20, false, 0, Alert::None);
+        check(x.size() == 2 && x[0] <= 40 && x[0] > 38, "sinking through 40 m: check height, at m",
+              x.empty() ? 0 : x[0]);
+        x = sink(40, 80, -2, 39, false, 0, Alert::None);
+        check(x.size() == 1, "levelled off just below: not repeated, times", n(x));
+        x = sink(100, 160, -5, 20, false, 0, Alert::None);
+        check(x.size() == 2 && x[0] > 90, "also where a height is counted, first at m", x.empty() ? 0 : x[0]);
+        check(sink(0, 80, -2, 0, false, 0, Alert::None).empty(), "set to 0: never", 0);
+        check(sink(40, 5, 2, 0, false, 0, Alert::None).empty(), "climbing out: never", 0);
+        check(sink(40, 80, -2, 0, true, 0, Alert::None).empty(), "engine-out help is talking: silent", 0);
+        check(sink(40, 80, -2, 0, false, 200, Alert::None).empty(), "guided to a spot 200 m away: silent", 0);
+        x = sink(40, 80, -2, 0, false, 1200, Alert::None);
+        check(x.size() == 2, "waypoint still 1200 m away: said, times", n(x));
+        check(sink(40, 80, -2, 0, false, 0, Alert::Sink).empty(), "sink rate is more urgent", 0);
+    }
+    {  // the rotor's tones
+        guide::RotorTone r;
+        const auto is = [&](bool flying, double rpm, const char* want) {
+            const char* got = r.tick(flying, rpm);
+            return want ? got && !std::strcmp(got, want) : !got;
+        };
+        check(is(true, 1, nullptr) && is(true, 0.89, "rotor_horn") && is(true, 0.95, nullptr), "rotor too slow: tone",
+              1);
+        check(is(true, 1.07, nullptr) && is(true, 1.08, "rotor_high") && is(true, 1.065, "rotor_high") &&
+                  is(true, 1.05, nullptr),
+              "rotor too fast: tone, without flicker", 1);
+        check(is(false, 0.2, nullptr) && is(false, 1.09, nullptr), "on the ground: silent", 1);
+    }
     {  // a wav for every warning
         std::string dir = __FILE__;
         dir = dir.substr(0, dir.find_last_of("/\\")) + "/../sounds/";

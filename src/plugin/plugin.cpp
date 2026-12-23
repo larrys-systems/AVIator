@@ -94,7 +94,7 @@ void Plugin::frame() {
         pilot_.release();
         wasActive_ = false;
         cockpit_.heldInPlace();
-        speaker_.horn(false);
+        speaker_.horn(nullptr);
         return;
     }
 

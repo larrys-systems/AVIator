@@ -187,6 +187,7 @@ private:
             case cfg::Volume:
             case cfg::VoiceWarnings:
             case cfg::VoiceHeights:
+            case cfg::CheckHeight:
             case cfg::VoiceHover:
             case cfg::Horn:
             case cfg::TestVoice: return !c.on(cfg::Voice);
