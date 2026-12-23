@@ -61,6 +61,10 @@ void Plugin::init() {
     canBlock_ = nativeExists(DISABLE_CONTROL_ACTION);
     canGuard_ = canBlock_ && nativeExists(GET_VEHICLE_ENGINE_HEALTH) && nativeExists(SET_VEHICLE_ENGINE_HEALTH);
     if (!canGuard_) log("the engine can't be protected on the ground in this game version");
+    fire_.possible =
+        nativeExists(START_ENTITY_FIRE) && nativeExists(STOP_ENTITY_FIRE) && nativeExists(IS_ENTITY_ON_FIRE);
+    if (!fire_.possible) log("fire: this game version has none for us, there is no engine fire");
+    applySettings();
     toldFrame_ = pilot_.frame;
     menuLast_ = GetTickCount();
 }
@@ -79,7 +83,12 @@ void Plugin::frame() {
 
     // Held in place by something else (noclip, a cutscene): leave it alone, and start fresh afterwards.
     if (yes(IS_ENTITY_FROZEN, vehicle_)) frozen_ = 15;
-    if (frozen_ > 0 || yes(IS_ENTITY_DEAD, vehicle_)) {
+    const bool wreck = yes(IS_ENTITY_DEAD, vehicle_);
+    if (wreck != wreck_) log("the game says the helicopter is %s", wreck ? "a wreck" : "whole again");
+    if (wreck && !wreck_ && shielded_) noFire("the game blew it up all the same");
+    if (wreck) shield(false);
+    wreck_ = wreck;
+    if (frozen_ > 0 || wreck) {
         if (frozen_ > 0) --frozen_;
         pilot_.release();
         wasActive_ = false;
@@ -98,6 +107,7 @@ void Plugin::frame() {
         scanner_.off();
     testFailures(s);
     runSystems(s, pos);
+    followFire(s);
     autoHover();
     const bool active = fly(s);
     // If it isn't fixed after all, the dead rotor is felt again.
@@ -141,6 +151,7 @@ void Plugin::applySettings() {  // from the table to where it's used, except wha
     faults::Director& d = failures_.director;  // what is switched off can't fail by itself
     d.allow(sys::FuelLeak, c.on(Fuel));
     d.allow(sys::Overheat, c.on(Heat));
+    d.allow(sys::EngineFire, fire_.possible);
     d.allow(sys::RadarOut, c.on(Radar));
     d.allow(sys::Displays, c.n(Hud) > 0);
 }
@@ -228,6 +239,7 @@ void Plugin::changeVehicle(Ent vehicle) {
 }
 
 void Plugin::leave() {
+    shield(false);
     left_ = vehicle_;
     leftAt_ = now_;
     speaker_.hush();
@@ -250,6 +262,10 @@ void Plugin::enter() {
     cockpit_.enter(*heli_, vehicle_, same && now_ - leftAt_ <= 8000);
     damage_.enter(vehicle_);
     if (!same) {
+        fire_.reset();
+        beforeFire_ = -1;
+        toldFire_ = wreck_ = false;
+        engineProof_ = tankProof_ = wholeProof_ = {};
         double fuel = 1;
         for (const Parked& p : parked_)
             if (p.vehicle == vehicle_) fuel = p.fuel;
@@ -304,7 +320,8 @@ bool Plugin::sense(fl::Sense& s) {
     return true;
 }
 
-// The failures you ask for. Our physics act them out; the game doesn't know, so the helicopter still looks whole.
+// The failures you ask for. Our physics act them out; the game doesn't know, so the helicopter still looks whole. Only
+// the engine fire is the game's own, see followFire.
 void Plugin::testFailures(const fl::Sense& s) {
     const bool enabled = cfg_.on(cfg::Enabled);
     if (pressed_.test && enabled)
@@ -335,6 +352,11 @@ void Plugin::testFailures(const fl::Sense& s) {
             stopPractice();
     }
 
+    if (cfg_.n(cfg::TestFail) == sys::EngineFire && !fire_.possible && !menu_.open) {
+        cfg_.v[cfg::TestFail] = 0;
+        showNotification("AVIator: this game version can't set the engine on fire");
+    }
+
     // It waits while the menu is open, because your keys don't reach the helicopter then.
     const int test = menu_.open || !enabled ? 0 : cfg_.n(cfg::TestFail);
     if (test == testing_) return;
@@ -360,6 +382,7 @@ void Plugin::runSystems(fl::Sense& s, fl::V3 pos) {
     in.rain = sky_.rain;
     in.snow = sky_.snow;
     in.hour = sky_.hour;
+    in.burning = fire_.burning;
     in.tank = tank_.read(pos, heli_->key, now_);
     if (cfg_.gameTank != (in.tank >= 0)) {
         cfg_.gameTank = in.tank >= 0;
@@ -379,6 +402,85 @@ void Plugin::runSystems(fl::Sense& s, fl::V3 pos) {
         call<uint64_t>(DISABLE_CONTROL_ACTION, 0, FLY_UP, 1);
         s.up = 0;
     }
+}
+
+// The flames are the game's own. How fast they ruin the engine is ours, to match the seconds on the display.
+void Plugin::followFire(const fl::Sense& s) {
+    const bool game = fire_.possible && yes(IS_ENTITY_ON_FIRE, vehicle_);
+    const EngineFire::Do f = fire_.tick(s.dt, failures_.wantsFire, game);
+    if (f.light) {
+        if (beforeFire_ < 0 && nativeExists(GET_VEHICLE_ENGINE_HEALTH))
+            beforeFire_ = call<float>(GET_VEHICLE_ENGINE_HEALTH, vehicle_);
+        log("fire: lit, engine health %.3f", beforeFire_);
+        call<uint64_t>(START_ENTITY_FIRE, vehicle_, 1.0f, 0, 0);
+    }
+    if (f.douse) {
+        log("fire: put out");
+        call<uint64_t>(STOP_ENTITY_FIRE, vehicle_, 0, 0);
+    }
+    if (fire_.burning != toldFire_) {
+        toldFire_ = fire_.burning;
+        log("fire: the game says it %s, engine health %.3f", toldFire_ ? "burns" : "is out", s.engineHealth);
+    }
+    if (f.failed) noFire("the game didn't light it");
+    withstandFire(fire_.burning && failures_.active.on(sys::EngineFire));
+    // Repaired: the engine gets back what the fire took.
+    if (beforeFire_ < 0 || game || failures_.active.on(sys::EngineFire)) return;
+    if (nativeExists(SET_VEHICLE_ENGINE_HEALTH) && call<float>(GET_VEHICLE_ENGINE_HEALTH, vehicle_) < beforeFire_)
+        call<uint64_t>(SET_VEHICLE_ENGINE_HEALTH, vehicle_, beforeFire_);
+    if (!yes(IS_VEHICLE_DRIVEABLE, vehicle_, 0, 0) && nativeExists(SET_VEHICLE_ENGINE_ON))
+        call<uint64_t>(SET_VEHICLE_ENGINE_ON, vehicle_, 1, 0, 0);
+    beforeFire_ = -1;
+}
+
+// Without a real fire that can be flown with, there is no such failure.
+void Plugin::noFire(const char* why) {
+    log("fire: %s, there is no engine fire from now on", why);
+    fire_.possible = false;
+    applySettings();
+    failures_.director.repairAll();
+    if (cfg_.n(cfg::TestFail) == sys::EngineFire) cfg_.v[cfg::TestFail] = 0;
+    showNotification("AVIator: this game version can't set the engine on fire");
+}
+
+void Plugin::shield(bool on) {
+    if (on == shielded_ || !nativeExists(SET_ENTITY_INVINCIBLE)) return;
+    if (on && nativeExists(GET_ENTITY_CAN_BE_DAMAGED) && !yes(GET_ENTITY_CAN_BE_DAMAGED, vehicle_))
+        return;  // somebody else's doing, and theirs to end
+    shielded_ = on;
+    log("fire: the helicopter %s be damaged", on ? "can't" : "can");
+    call<uint64_t>(SET_ENTITY_INVINCIBLE, vehicle_, on ? 1 : 0);
+}
+
+void Plugin::withstandFire(bool flames) {
+    if (pilot_.contacts != touches_) {
+        touches_ = pilot_.contacts;
+        if (pilot_.lastJolt > 4) ++crashes_;
+    }
+    shield_.tick(flames, crashes_);
+    shield(shield_.up);
+    const auto has = [](uint64_t get, uint64_t set) { return nativeExists(get) && nativeExists(set); };
+    float engine = -1, tank = -1, whole = -1;
+    if (has(GET_VEHICLE_ENGINE_HEALTH, SET_VEHICLE_ENGINE_HEALTH)) {
+        engine = call<float>(GET_VEHICLE_ENGINE_HEALTH, vehicle_);
+        if (const float keep = engineProof_.tick(flames, engine); keep >= 0)
+            call<uint64_t>(SET_VEHICLE_ENGINE_HEALTH, vehicle_, keep);
+    }
+    if (has(GET_VEHICLE_PETROL_TANK_HEALTH, SET_VEHICLE_PETROL_TANK_HEALTH)) {
+        tank = call<float>(GET_VEHICLE_PETROL_TANK_HEALTH, vehicle_);
+        if (const float keep = tankProof_.tick(flames, tank); keep >= 0)
+            call<uint64_t>(SET_VEHICLE_PETROL_TANK_HEALTH, vehicle_, keep);
+    }
+    if (has(GET_ENTITY_HEALTH, SET_ENTITY_HEALTH)) {
+        whole = float(call<int>(GET_ENTITY_HEALTH, vehicle_));
+        if (const float keep = wholeProof_.tick(flames, whole); keep > whole)
+            call<uint64_t>(SET_ENTITY_HEALTH, vehicle_, int(keep), Ent{}, 0, 0);
+    }
+    if (!flames || !due(now_, nextFire_)) return;
+    nextFire_ = now_ + 500;
+    log("fire: engine %.3f, fuel tank %.3f, whole %.0f, consumed %d, %.0f s left", engine, tank, whole,
+        nativeExists(IS_ENTITY_CONSUMED_BY_FIRE) && yes(IS_ENTITY_CONSUMED_BY_FIRE, vehicle_),
+        failures_.status.fireLeft);
 }
 
 void Plugin::followTank(const fl::Sense& s, double tank) {

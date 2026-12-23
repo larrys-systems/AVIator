@@ -2,7 +2,7 @@
 // Build and run in the repository, where images/ is:
 //   g++ -std=c++20 -O2 -static -I src -o hud_preview tools/hud_preview.cpp
 //   g++ -std=c++20 -O2 -static -o hud_direct2d tools/hud_direct2d.cpp -ld2d1 -ldwrite -lgdi32 -lole32 -lwindowscodecs
-//   ./hud_preview 1080 1 1 > ops.txt
+//   ./hud_preview 1080 > ops.txt
 //   ./hud_direct2d ops.txt 1080
 // Both take the height of the window (1440 if left out) and need the same one.
 #include <cstdint>

@@ -71,6 +71,7 @@ struct Game {
         in.gameWind = gameWind;
         in.rain = rain;
         in.tank = tank;
+        in.burning = f.wantsFire;
         f.tick(s, in, p.model.out, radar);
         if (tank >= 0) {
             if (f.fill >= 0) tank = f.fill;

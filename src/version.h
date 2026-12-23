@@ -1,3 +1,3 @@
 #pragma once
 
-constexpr char kVersion[] = "0.17.1";
+constexpr char kVersion[] = "0.18.0";

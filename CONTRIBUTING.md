@@ -13,7 +13,7 @@ powershell -ExecutionPolicy Bypass -File tools\build.ps1 -TestOnly
 | `src/flight` | Flight model, controller and the data of each helicopter |
 | `src/systems` | Fuel, heat, weather and everything that can break. `systems.h` is what they share |
 | `src/advisors` | Landing guidance, engine-out help and traffic warnings |
-| `src/display` | Both styles of the flight display, and the settings menu |
+| `src/display` | The flight display and the settings menu. `hud.h` has its data and warnings, `hud_glass.h` draws it |
 | `src/settings` | `settings.h` is the table all settings come from, `store` keeps them in the ini |
 | `src/audio` | The voice and the rotor horn |
 | `src/game` | Everything that talks to the game: ViceHook, native functions, game memory |

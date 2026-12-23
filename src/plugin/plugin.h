@@ -16,6 +16,7 @@
 #include "plugin/screen.h"
 #include "settings/settings.h"
 #include "settings/store.h"
+#include "systems/engine_fire.h"
 #include "systems/engine_guard.h"
 #include "systems/failures.h"
 
@@ -62,6 +63,9 @@ private:
     game::Sky sky_;
     GameTank tank_;
     EngineGuard guard_;
+    EngineFire fire_;
+    FireShield shield_;
+    FireProof engineProof_, tankProof_, wholeProof_;
     Speaker speaker_{cfg_};
     Cockpit cockpit_{cfg_, pilot_, failures_, scanner_, speaker_};
     Screen screen_{cfg_};
@@ -97,6 +101,12 @@ private:
     bool ranDry_ = false, saidNoFill_ = false;
     DWORD nextStart_ = 0;
 
+    float beforeFire_ = -1;  // the game's engine health when it was set on fire, -1 it wasn't
+    bool toldFire_ = false, wreck_ = false;
+    bool shielded_ = false;  // we made it invincible
+    int crashes_ = 0, touches_ = 0;
+    DWORD nextFire_ = 0;
+
     // ---- the menu ----
     DWORD menuLast_ = 0, blockUntil_ = 0;
     bool menuHover_ = false, menuWas_ = false;  // menuHover_: it hovers only because the menu is open
@@ -128,6 +138,10 @@ private:
     bool sense(fl::Sense& s);
     void testFailures(const fl::Sense& s);
     void runSystems(fl::Sense& s, fl::V3 pos);
+    void followFire(const fl::Sense& s);
+    void withstandFire(bool flames);
+    void shield(bool on);
+    void noFire(const char* why);
     void followTank(const fl::Sense& s, double tank);
     void autoHover();
     bool fly(const fl::Sense& s);  // true: our physics had it this frame

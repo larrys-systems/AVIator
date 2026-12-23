@@ -12,10 +12,10 @@ AVIator is a realistic helicopter mod for GTA 6 (GTA VI) story mode on PC. It re
 
 - **Flight model** for all nine helicopters: Buzzard, Cargobob, Maverick, Police Maverick, Sea Sparrow, SuperVolito, Swift, Valkyrie and Volatus. No automatic hover or self-levelling unless you ask for it.
 - **Presets** from arcade to real life, and every setting adjustable in the game.
-- **Flight display** in two styles: a glass cockpit (metric, or knots and feet) or one like the game's own.
+- **Flight display**: a glass cockpit like in a real helicopter, metric or in knots and feet.
 - **Obstacle radar and traffic warnings**, with "climb" or "descend" before a collision.
 - **Landing guidance** to your map waypoint, with a score after you touch down.
-- **Failures**: tail rotor, engine, hydraulics, fuel leak, fire and more. Test them with a key, or let them happen at random.
+- **Failures**: tail rotor, engine, hydraulics, fuel leak, a real engine fire and more. Test them with a key, or let them happen at random.
 - **Engine-out help** that talks you through an autorotation. It never steers for you.
 - **Fuel, engine heat, wind, rain, ice and birds.** Each can be switched off.
 - **Auto hover** on a key, off until you press it.

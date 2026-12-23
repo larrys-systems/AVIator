@@ -7,7 +7,6 @@ import os
 
 from PIL import Image, ImageChops, ImageDraw
 
-INK, COAL, MINT, AMBER, RED = (246, 243, 238), (33, 31, 40), (107, 227, 204), (255, 184, 61), (255, 84, 104)
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "images")
 SS = 8
 
@@ -54,18 +53,6 @@ class Pic:
 
         return self.layer(c, a, go)
 
-    def fill(self, pts, c, a=1.0):
-        return self.layer(c, a, lambda d: d.polygon([(x * self.k, y * self.k) for x, y in pts], fill=255))
-
-    def round(self, x0, y0, x1, y1, r, c, a=1.0, corners=(True,) * 4):
-        return self.layer(
-            c,
-            a,
-            lambda d: d.rounded_rectangle(
-                [v - 1 * (i > 1) for i, v in enumerate(self.s(x0, y0, x1, y1))], r * self.k, fill=255, corners=corners
-            ),
-        )
-
     def save(self, name, size):
         self.im.convert("RGBa").resize((self.w, self.h), Image.BOX).convert("RGBA").save(
             os.path.join(OUT, f"{name}_{size}.png"), optimize=True
@@ -79,97 +66,6 @@ def arc(x, y, r, a, b, n=40):
     ]  # degrees, clockwise from the right
 
 
-def icon(p, name):  # in the middle of a badge 26 wide
-    q = lambda pts: [(13 + (x - 13) * 0.86, 13 + (y - 13) * 0.86) for x, y in pts]
-    line = lambda pts, t, c=INK: p.line(q(pts), t * 0.86, c)
-    fill = lambda pts, c=INK: p.fill(q(pts), c)
-    if name == "rotor":
-        line([(4.5, 9), (21.5, 9)], 2.2)
-        line([(13, 9), (13, 13)], 2)
-        line(arc(13, 18.5, 5, 180, 360) + [(8, 18.5)], 2)
-        fill(arc(13, 18.5, 5, 180, 360))
-    if name == "torque":
-        line(arc(13, 14.2, 7, 150, 390), 2.1)
-        line([(13, 14.2), (16.5, 9.7)], 2.1)
-    if name == "load":
-        pts = [(9, 11), (17, 11), (19.5, 19), (6.5, 19), (9, 11)]
-        fill(pts)
-        line(pts, 1.6)
-        line(arc(13, 8.4, 2.3, 130, 410), 1.7)
-    if name == "fuel":
-        pts = [(8, 19), (8, 7.5), (14.5, 7.5), (14.5, 19), (8, 19)]
-        fill(pts)
-        line(pts, 1.6)
-        line([(10, 10.6), (12.5, 10.6)], 2, COAL)
-        line([(15, 13), (17, 13), (17, 17)] + arc(18.15, 17, 1.15, 180, 0, 12) + [(19.3, 10.5), (17.3, 8.5)], 1.5)
-    if name == "temp":
-        line(arc(13, 16.6, 3.5, -61, 241) + arc(13, 8, 1.7, 180, 360, 16) + [(14.7, 13.5)], 1.6)
-        line([(13, 16.6), (13, 11)], 2.2)
-        p.disc(13, 13 + 3.6 * 0.86, 1.9 * 0.86, INK)
-
-
-def cue(p, c):
-    p.round(0, 0, 302, 48, 10, c).round(2, 2, 300, 46, 8, COAL)
-
-
-def pill(p, c):
-    p.round(0, 0, 104, 23, 11.5, COAL).round(2, 2, 102, 21, 9.5, c)
-
-
-def tri(p, c):
-    t = [(17, 8), (26.5, 25), (7.5, 25), (17, 8)]
-    p.line(t, 2.6, c)
-    p.line([(17, 14.5), (17, 18.5)], 2.6, c)
-    p.disc(17, 21.8, 1.4, c)
-
-
-def badge(p, c, a):
-    p.disc(13, 13, 13, COAL).ring(13, 13, 11.5, 1.5, c, a)
-
-
-ALL = (
-    [
-        ("ring_ink", 26, 26, lambda p: badge(p, INK, 0.3)),
-        ("ring_amber", 26, 26, lambda p: badge(p, AMBER, 1)),
-        ("ring_red", 26, 26, lambda p: badge(p, RED, 1)),
-    ]
-    + [("icon_" + n, 26, 26, lambda p, n=n: icon(p, n)) for n in ("rotor", "torque", "load", "fuel", "temp")]
-    + [
-        ("disc", 200, 200, lambda p: p.disc(100, 100, 96, COAL, 0.68)),
-        (
-            "rim",
-            200,
-            200,
-            lambda p: (
-                p.ring(100, 100, 96, 4, COAL).ring(100, 100, 93, 1.5, INK, 0.45).ring(100, 100, 48, 1.5, INK, 0.28)
-            ),
-        ),
-        (
-            "stick",
-            64,
-            64,
-            lambda p: (
-                p.disc(32, 32, 30, COAL, 0.68)
-                .ring(32, 32, 30, 3, COAL)
-                .ring(32, 32, 27.5, 1.5, INK, 0.45)
-                .line([(10, 32), (54, 32)], 1.5, INK, 0.45)
-                .line([(32, 10), (32, 54)], 1.5, INK, 0.45)
-            ),
-        ),
-        ("dot", 16, 16, lambda p: p.disc(8, 8, 7.5, COAL).disc(8, 8, 5.5, MINT)),
-        ("north", 20, 20, lambda p: p.disc(10, 10, 10, (14, 13, 18))),
-        ("band", 302, 34, lambda p: p.round(0, 0, 302, 34, 14, (23, 21, 28), 0.9, (True, True, False, False))),
-        ("cue_mint", 302, 48, lambda p: cue(p, MINT)),
-        ("cue_amber", 302, 48, lambda p: cue(p, AMBER)),
-        ("cue_red", 302, 48, lambda p: cue(p, RED)),
-        ("pill_mint", 104, 23, lambda p: pill(p, MINT)),
-        ("pill_amber", 104, 23, lambda p: pill(p, AMBER)),
-        ("warn_light", 34, 34, lambda p: tri(p, (255, 255, 255))),
-        ("warn_dark", 34, 34, lambda p: tri(p, COAL)),
-    ]
-)
-
-# ---- the glass cockpit (hud_glass.h) ----
 G_GREEN, G_YELLOW, G_RED, G_WHITE, G_GREY = (
     (47, 227, 107),
     (255, 210, 31),
@@ -298,7 +194,7 @@ def scope(p):  # 176 wide: the rim with ticks every 30 degrees, and half the ran
         p.line(arc(c, c, 42, a, a + 5, 4), 1.1, G_GREY, 0.8)
 
 
-GLASS = [
+ALL = [
     ("bezel_left", 392, 420, Bezel.build),
     ("bezel_right", 248, 476, Bezel.build),
     ("sheen_left", 392, 420, sheen),
@@ -326,7 +222,7 @@ if __name__ == "__main__":
     made = 0
     os.makedirs(OUT, exist_ok=True)
     for size, scale in enumerate((1, 4 / 3, 2)):
-        for name, w, h, draw in ALL + GLASS:
+        for name, w, h, draw in ALL:
             if only and name not in only:
                 continue
             p = (Bezel if draw is Bezel.build else Pic)(w, h, scale)

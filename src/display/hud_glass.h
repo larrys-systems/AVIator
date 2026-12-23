@@ -1,4 +1,4 @@
-// The other style of the flight display: the glass cockpit of a real helicopter. Left the flight display: airspeed and
+// The flight display: the glass cockpit of a real helicopter. Left the flight display: airspeed and
 // height on tapes with rolling digits, horizon, climb, compass rose. Right terrain and traffic, engine dials, crew
 // messages, controls. The colours mean what they mean in a real one: green normal, yellow caution, red warning, magenta
 // where the computer leads you, cyan traffic. Measures are pixels of a window 1080 high at size 100 %, from the upper
@@ -53,11 +53,25 @@ inline std::string inKnotsAndFeet(const std::string& s) {
     return out;
 }
 
-class Glass : public Hud {
+class Glass : public Canvas {
 public:
     bool knots = false;  // knots, feet, feet a minute. Otherwise km/h, metres, metres a second
-    static constexpr double kFrame = 12, kLeftW = 392, kLeftH = 420, kRightW = 248, kRightH = 476,
+    // kEdge, kBottom: the left one stands above the game's vehicle card and map
+    static constexpr double kEdge = 32.4, kBottom = 755, kFrame = 12, kLeftW = 392, kLeftH = 420, kRightW = 248,
+                            kRightH = 476,
                             kMiddle = 487;  // with the bezel; kMiddle: of the right one, from above
+
+    static constexpr uint32_t gWhite = 0xF2F5F7FF, gGrey = 0x9AA2AAFF, gLine = 0x59616AFF, gGreen = 0x2FE36BFF,
+                              gYellow = 0xFFD21FFF, gRed = 0xFF3B3BFF, gMagenta = 0xFF5CF4FF, gCyan = 0x4FE3FFFF,
+                              gBlack = 0x05070AFF;
+    static constexpr double kW = 368, kHe = 396, kX = 172, kY = 132, kTop = 35, kEnd = 229, kTapeL = 62, kTapeR = 282,
+                            kVsi = 342;  // kX, kY: middle of the horizon
+    // Colours of the horizon by elevation, brighter towards it: the first kGround are below it, the others above
+    static constexpr double kBandEnds[] = {-24, -14, -7, -3, 0, 2, 5, 10, 18, 30};
+    static constexpr uint32_t kBands[] = {0x3A2411FF, 0x4B2F17FF, 0x5C3B1DFF, 0x6C4724FF, 0x7B532BFF, 0x5E9BD6FF,
+                                          0x468ACCFF, 0x3179C0FF, 0x1F67B1FF, 0x12549EFF, 0x0A438AFF};
+    static constexpr int kGround = 5;
+    static constexpr double kDegree = 4.6;  // pixels of the horizon
 
     void draw(const Data& d, const Radar& radar, double pxW, double pxH, double scale, bool full) {
         ops.clear();
@@ -100,11 +114,6 @@ public:
     }
 
 private:
-    static constexpr uint32_t gWhite = 0xF2F5F7FF, gGrey = 0x9AA2AAFF, gLine = 0x59616AFF, gGreen = 0x2FE36BFF,
-                              gYellow = 0xFFD21FFF, gRed = 0xFF3B3BFF, gMagenta = 0xFF5CF4FF, gCyan = 0x4FE3FFFF,
-                              gBlack = 0x05070AFF;
-    static constexpr double kW = 368, kHe = 396, kX = 172, kY = 132, kTop = 35, kEnd = 229, kTapeL = 62, kTapeR = 282,
-                            kVsi = 342;  // kX, kY: middle of the horizon
     double speed(double v) const { return v * (knots ? 1.943844 : 3.6); }
     double height(double m) const { return knots ? m * 3.28084 : m; }
     std::string away(double m) const {
@@ -163,7 +172,7 @@ private:
 
     // ---- horizon: gradients, ladder, bank with slip, flight path ----
     void attitude(const Data& d, V3 body, double ias) {
-        const double k = 4.6, up = kY - kTop, down = kEnd - kY, bx = 106, ox = cx, oy = cy;
+        const double k = kDegree, up = kY - kTop, down = kEnd - kY, bx = 106, ox = cx, oy = cy;
         cx = X(kX);
         cy = Y(kY);  // from its middle
         const double pitch = std::asin(clamp(d.m.f.z, -1, 1)) / kDeg, bank = std::atan2(-d.m.r.z, d.m.u.z),
@@ -179,10 +188,7 @@ private:
             put(b, deg1, e, f);
             clipped(p, q, e, f, bx, top, down, col, w);
         };
-        {  // bands of elevation, brighter towards the horizon; row by row, equal rows as one
-            static constexpr double at[] = {-24, -14, -7, -3, 0, 2, 5, 10, 18, 30};
-            static constexpr uint32_t col[] = {0x3A2411FF, 0x4B2F17FF, 0x5C3B1DFF, 0x6C4724FF, 0x7B532BFF, 0x5E9BD6FF,
-                                               0x468ACCFF, 0x3179C0FF, 0x1F67B1FF, 0x12549EFF, 0x0A438AFF};
+        {  // bands of elevation, row by row, equal rows as one
             const int rows = std::max(1, int(std::ceil((up + down) / 1.5)));
             const double rh = (up + down) / rows;
             int was = -1;
@@ -192,11 +198,11 @@ private:
             };
             const auto band = [&](double e) {
                 int i = 0;
-                while (i < 10 && e > at[i]) ++i;
+                while (i < 10 && e > kBandEnds[i]) ++i;
                 return i;
             };
             const auto flush = [&](double to) {
-                if (was >= 0 && to > from) rect(x0, from, x1 - x0, to - from, col[was]);
+                if (was >= 0 && to > from) rect(x0, from, x1 - x0, to - from, kBands[was]);
             };
             for (int i = 0; i < rows; ++i) {
                 const double y = -up + rh * i, m = y + rh / 2;
@@ -213,8 +219,9 @@ private:
                 was = -1;
                 double x = x0;
                 for (int n = a;; n += a < b ? 1 : -1) {
-                    const double lim = n == b ? x1 : clamp((m * c - (pitch - at[a < b ? n : n - 1]) * k) / s, x, x1);
-                    rect(x, y, lim - x, rh, col[n]);
+                    const double lim =
+                        n == b ? x1 : clamp((m * c - (pitch - kBandEnds[a < b ? n : n - 1]) * k) / s, x, x1);
+                    rect(x, y, lim - x, rh, kBands[n]);
                     x = lim;
                     if (n == b) break;
                 }
@@ -752,7 +759,12 @@ private:
                 text(word(wrong[i].what), 13, y, 12.5, c, 0);
             }
         }
-        if (wrong.empty()) text(d.sys.displays > 0 ? "" : "NO MESSAGES", 6, 337, 11, gLine, 0);
+        if (d.sys.displays > 0 && wrong.size() < rows) {
+            const double y = 337 + 17 * double(wrong.size());
+            rect(6, y - 5, 3, 10, gYellow);
+            text("DISPLAY FAIL", 13, y, 12.5, gYellow, 0);
+        } else if (wrong.empty())
+            text("NO MESSAGES", 6, 337, 11, gLine, 0);
     }
     void controls(const Data& d) {
         const double x = 168, y = 379, r = 29;

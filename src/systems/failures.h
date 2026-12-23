@@ -28,7 +28,7 @@ public:
         director.reset();
         active = {};
         status = {};
-        rotorOff = false;
+        rotorOff = wantsFire = false;
         wind_ = {};
     }
     double fuel() const { return engine_.fuel(); }
@@ -40,7 +40,7 @@ public:
         rotor_.reset();
         active = {};
         status = {};
-        rotorOff = false;
+        rotorOff = wantsFire = false;
         wind_ = {};
     }
 
@@ -51,7 +51,8 @@ public:
         bool menu = false;
         int picked = 0;  // picked: the failure to test
         double gameWind = -1, rain = 0, snow = 0, hour = 12;
-        double tank = -1;  // the game's own fuel tank, 0..1, -1 unknown
+        double tank = -1;      // the game's own fuel tank, 0..1, -1 unknown
+        bool burning = false;  // the game says it is on fire
     };
     // Changes what the pilot is told about the helicopter (s), before Pilot::tick. r: what the model said last frame.
     void tick(fl::Sense& s, const In& in, const fl::Readout& r, const hud::Radar& radar) {
@@ -102,6 +103,7 @@ public:
         e.rain = status.rain;
         e.health = s.engineHealth;
         e.tank = in.tank;
+        e.burning = in.burning;
         const auto motor = engine_.tick(e, active, h_, es);
         status.fuel = motor.part.fuel;
         status.fuelMinutes = motor.part.fuelMinutes;
@@ -114,6 +116,7 @@ public:
         status.fireLeft = motor.part.fireLeft;
         engineStopped = !motor.engine;
         fill = motor.fill;
+        wantsFire = motor.wantsFire;
 
         status.displays = active.of(sys::Displays);
         status.radarOut = active.on(sys::RadarOut);
@@ -128,6 +131,7 @@ public:
         if (active.on(sys::WholeTail)) s.boom = false;
     }
     double fill = -1;            // what the game's tank should hold from now on, -1 leave it
+    bool wantsFire = false;      // the engine should be burning: the game is asked for the flames
     bool engineStopped = false;  // by us; the game's engine may well be running
 
 private:

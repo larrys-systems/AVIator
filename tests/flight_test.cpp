@@ -3,7 +3,7 @@
 #include <cstring>
 #include "flight/control.h"
 #include "flight/helis.h"
-#include "display/hud.h"
+#include "display/hud_glass.h"
 #include "advisors/guide.h"
 #include "traffic_test.h"
 #include "systems/engine_guard.h"
@@ -1086,7 +1086,7 @@ int main() {
         d.agl = 100;
         d.tail = false;
         const auto shown = [&](const char* s) {
-            hud::Hud k;
+            hud::Glass k;
             k.draw(d, r, 1920, 1080, 1, true);
             for (const hud::Op& o : k.ops)
                 if (o.str == s) return true;
@@ -1223,7 +1223,7 @@ int main() {
         r.works = false;
         check(path({0, 40, 0}, 50, {0, -1, 0}) == 0, "radar off: no obstacle warning", 0);
         // The drawing itself: any attitude, nothing broken or outside sane bounds.
-        hud::Hud h;
+        hud::Glass h;
         hud::Data d;
         r.works = true;
         bool fine = true;
@@ -1273,21 +1273,21 @@ int main() {
             const double cosp = std::sqrt(1 - d.m.f.z * d.m.f.z), nose = std::asin(clamp(d.m.f.z, -1, 1)) / kDeg;
             if (cosp < 0.2) continue;
             h.draw(d, r, 2560, 1440, 1, true);
-            const double S = 1440 / 1080.0, ox = (hud::Hud::kEdge + hud::Hud::kWide / 2) * S,
-                         oy = (hud::Hud::kBottom - hud::Hud::kFootH - hud::Hud::kHigh / 2) * S;
+            const double S = 1440 / 1080.0, ox = (hud::Glass::kEdge + hud::Glass::kFrame + hud::Glass::kX) * S,
+                         oy = (hud::Glass::kBottom - hud::Glass::kLeftH + hud::Glass::kFrame + hud::Glass::kY) * S;
             for (double x : {-140., -50., 50., 140.})
                 for (double y : {-92., -35., 35., 92.}) {
-                    const double up = nose + (x * d.m.r.z - y * d.m.u.z) / cosp / 4.2;
+                    const double up = nose + (x * d.m.r.z - y * d.m.u.z) / cosp / hud::Glass::kDegree;
                     if (std::fabs(up) < 1) continue;
                     const float u = float((ox + x * S) / 2560), w = float((oy + y * S) / 1440);
-                    uint32_t seen = 0;
+                    int seen = 0;  // 1 sky, -1 ground
                     for (const hud::Op& o : h.ops)
-                        if (!o.text && (o.rgba == hud::kSky || o.rgba == hud::kEarth) && u >= o.x && u < o.x + o.w &&
-                            w >= o.y && w < o.y + o.h)
-                            seen = o.rgba;
+                        if (!o.text && u >= o.x && u < o.x + o.w && w >= o.y && w < o.y + o.h)
+                            for (int b = 0; b < int(std::size(hud::Glass::kBands)); ++b)
+                                if (o.rgba == hud::Glass::kBands[b]) seen = b < hud::Glass::kGround ? -1 : 1;
                     ++looked;
                     skies += up > 0;
-                    if (seen != (up > 0 ? hud::kSky : hud::kEarth)) ++wrong;
+                    if (seen != (up > 0 ? 1 : -1)) ++wrong;
                 }
         }
         check(wrong == 0 && looked > 20000 && skies > 5000 && skies < looked - 5000,
@@ -1537,7 +1537,7 @@ int main() {
         d.cue = "DESCEND";
         d.avoid = 1;
         d.trafficText = "12 O'CLOCK";
-        hud::Hud h;
+        hud::Glass h;
         h.draw(d, r, 2560, 1440, 1, true);
         int up = 0, down = 0;
         for (const hud::Op& o : h.ops) {

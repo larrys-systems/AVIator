@@ -51,7 +51,7 @@ static Data plain() {
     d.torque = 0.6;
     return d;
 }
-static bool has(const Hud& h, const char* s) {
+static bool has(const Glass& h, const char* s) {
     for (const Op& o : h.ops)
         if (o.str == s) return true;
     return false;
@@ -112,119 +112,6 @@ int main() {
             r.slot[k] = {d.pos + V3{std::sin(k * 5 * kDeg), std::cos(k * 5 * kDeg), 0} * any(5, 300), coin(0.5),
                          any(0, 2)};
     };
-    {  // everything stays in its panel, the middle stays free, texts don't run into each other
-        int out = 0, middle = 0, cross = 0, crossLeft = 0, box = 0;
-        std::set<std::string> which;
-        int most = 0;
-        for (int i = 0; i < 4000; ++i) {
-            Data d;
-            Radar r;
-            wild(d, r);
-            sys::Status& s = d.sys;
-            if (coin(0.8))
-                s.fuel = coin(0.3)   ? any(0, 0.1)
-                         : coin(0.1) ? 1
-                                     : any(0, 1),
-                s.fuelMinutes = coin(0.2)   ? -1
-                                : coin(0.1) ? 5000
-                                            : any(0, 130);
-            if (coin(0.8)) s.temp = any(0, 1.6);
-            s.leak = coin(0.4);
-            s.refuelling = coin(0.2);
-            s.fire = coin(0.2);
-            if (s.fire && coin(0.7)) s.fireLeft = any(0, 60);
-            s.flameout = coin(0.1);
-            s.powerLost = coin(0.3) ? any(0, 1) : 0;
-            s.hydraulics = coin(0.4) ? any(0, 1) : 0;
-            s.gearbox = coin(0.3) ? any(0, 1) : 0;
-            s.blade = coin(0.3) ? any(0, 1) : 0;
-            s.ice = coin(0.3) ? any(0, 1) : 0;
-            s.pedalsStuck = coin(0.3);
-            s.wind = {any(-30, 30), any(-30, 30), 0};
-            s.radarOut = coin(0.2);
-            s.birdHit = coin(0.1) ? 1 : 99;
-            s.displays = coin(0.2) ? any(0, 1.1) : 0;
-            d.tail = coin(0.8);
-            d.engine = coin(0.9);
-            d.boom = d.tail || coin(0.5);
-            if (coin(0.3)) {
-                d.glide = {true,
-                           coin(0.3),
-                           coin(0.3),
-                           any(0, 60),
-                           any(-15, 24),
-                           any(0, 1500),
-                           {any(-300, 300), any(-300, 300), 0}};
-                d.guided = false;
-                d.cue = "LOWER COLLECTIVE";
-                d.note = "NOSE TO THE AMBER MARKS";
-            }
-            static constexpr double sizes[][2] = {{1080, 1},   {1440, 1},   {1440, 1.6},
-                                                  {1080, 1.6}, {1440, 0.7}, {2160, 0.5}};
-            const double H = sizes[i % 6][0], W = H * 16 / 9, one = H / 1080, S = one * sizes[i % 6][1];
-            Hud h;
-            h.draw(d, r, W, H, sizes[i % 6][1], true);
-            {
-                Data e = d;
-                e.sys = {};
-                e.engine = e.tail = e.boom = true;
-                Hud p;
-                p.draw(e, r, W, H, sizes[i % 6][1], true);
-                most = std::max(most, int(h.ops.size()) - int(p.ops.size()));
-            }
-            const double edge = Hud::kEdge * one, lx = edge, lx1 = edge + Hud::kWide * S, ly1 = Hud::kBottom * one,
-                         ly = ly1 - (Hud::kFootH + Hud::kHigh + Hud::kHead + 56) * S, rx1 = W - edge,
-                         rx = rx1 - Hud::kRight * S, cx = rx1 - 98 * S,
-                         cy = 487 * one - (Hud::kRightTop + Hud::kRightEnd) / 2 * S, wy = 508 * one - 281 * S;
-            std::vector<Box> words, leftWords;
-            for (const Op& o : h.ops) {
-                const Box b = boxOf(o, W, H);
-                const double e = 3 + 4 * S;
-                const auto in = [&](double x0, double y0, double x1, double y1) {
-                    return b.x0 > x0 - e && b.x1 < x1 + e && b.y0 > y0 - e && b.y1 < y1 + e;
-                };
-                const bool l = in(lx, ly, lx1, ly1),
-                           rr = in(rx, cy + (Hud::kRightTop - 8) * S, rx1 + 8 * S, cy + Hud::kRightEnd * S),
-                           w = in(W / 2 - 200 * S, wy - 22 * S, W / 2 + 200 * S, wy + 22 * S);
-                if (!l && !rr && !w) {
-                    ++out;
-                    which.insert(o.text ? o.str : "rect");
-                }
-                if (b.x1 > W * 0.35 && b.x0 < W * 0.65 && b.y1 > wy + 30 * S && !l) ++middle;
-                if (o.text && (o.rgba >> 8 != kCoal >> 8) && rr && b.y0 > cy + 100 * S) words.push_back(b);
-                if (o.text && l && (b.y0 > ly1 - Hud::kFootH * S || b.y1 < ly + (56 + Hud::kHead) * S))
-                    leftWords.push_back(b);
-            }
-            for (size_t a = 0; a < words.size(); ++a)
-                for (size_t c = a + 1; c < words.size(); ++c) {
-                    const Box &p = words[a], &q = words[c];
-                    if (p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1) {
-                        ++cross;
-                        which.insert(p.s + " / " + q.s);
-                    }
-                }
-            for (size_t a = 0; a < leftWords.size(); ++a)
-                for (size_t c = a + 1; c < leftWords.size(); ++c) {
-                    const Box &p = leftWords[a], &q = leftWords[c];
-                    if (p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1) {
-                        ++crossLeft;
-                        which.insert(p.s + " / " + q.s);
-                    }
-                }
-            for (const Box& p : words)
-                if (p.y0 > cy + 279 * S && p.x1 > cx - 3 * S) {
-                    ++box;
-                    which.insert(p.s + " in the stick box");
-                }
-        }
-        for (const std::string& s : which) std::printf("      %s\n", s.c_str());
-        check(!out, "4000 wild states, six sizes: drawn outside the panels and the warning place", out);
-        check(!middle, "  in the middle of the screen", middle);
-        check(!cross, "  right panel, engine and below: texts over each other", cross);
-        check(!crossLeft, "  left panel, compass and the figures below: texts over each other", crossLeft);
-        check(!box, "  words of the list in the stick's box", box);
-        check(most < 150, "  more things to draw than with nothing wrong, at most", most);
-    }
     {  // the glass cockpit: nothing outside its two screens and the warning place, no texts over each other
         int out = 0, cross = 0, broken = 0;
         std::set<std::string> which;
@@ -247,6 +134,10 @@ int main() {
             for (double* x : {&s.hydraulics, &s.gearbox, &s.blade, &s.ice, &s.powerLost})
                 *x = coin(0.4) ? any(0, 1) : 0;
             s.pedalsStuck = coin(0.3);
+            s.flameout = coin(0.1);
+            s.birdHit = coin(0.1) ? 1 : 99;
+            s.displays = coin(0.2) ? any(0, 1.1) : 0;
+            d.engine = coin(0.9);
             d.tail = coin(0.8);
             d.boom = d.tail || coin(0.5);
             if (coin(0.3)) {
@@ -272,7 +163,7 @@ int main() {
             g.knots = i % 2;
             g.draw(d, r, W, H, sizes[i % 6][1], true);
             most = std::max(most, g.ops.size());
-            const double lx = Hud::kEdge * one, ly = Hud::kBottom * one, rx = W - Hud::kEdge * one,
+            const double lx = Glass::kEdge * one, ly = Glass::kBottom * one, rx = W - Glass::kEdge * one,
                          ry = Glass::kMiddle * one, wy = 508 * one - 281 * S, f = Glass::kFrame * S;
             std::vector<Box> words;
             for (const Op& o : g.ops) {
@@ -470,7 +361,7 @@ int main() {
             Data d = plain();
             Radar r;
             c.set(d.sys);
-            Hud h;
+            Glass h;
             h.draw(d, r, 1920, 1080, 1, false);
             if (alert(d, r) != c.a || !has(h, c.s)) {
                 ++wrong;
@@ -491,10 +382,10 @@ int main() {
             d.sys.hydraulics = 1;
             w.tick(1 / 40., d, r);
         }
-        Hud h;
+        Glass h;
         h.draw(d, r, 1920, 1080, 1, true);
         int n = 0;
-        for (const Op& o : h.ops) n += o.str == "HYDRAULICS";
+        for (const Op& o : h.ops) n += o.str == "HYD PRESS" || o.str == "HYDRAULICS";
         check(n == 1 && *d.warning == Alert::None && d.problems.size() == 1, "  after 20 s it is only in the list", n);
         v = spans(150, 1 / 40., [](Data& d, Radar&, double) { d.sys.fuel = 0.09; });
         check(v.size() == 6 && std::fabs(v[1].second - 54) < 0.3,
@@ -654,10 +545,10 @@ int main() {
         d.sys.temp = 0.5;
         Radar r;
         r.works = true;
-        Hud h;
+        Glass h;
         h.draw(d, r, 1920, 1080, 1, true);
         const size_t whole = h.ops.size();
-        int fewer = 0, dark = 0, frames = 0, flips = 0;
+        int fewer = 0, dials = 0, dark = 0, frames = 0, flips = 0;
         bool was = false;
         double sum = 0;
         d.sys.displays = 0.5;
@@ -667,28 +558,55 @@ int main() {
             ++frames;
             const bool gone = h.ops.size() < whole / 8;
             fewer += h.ops.size() < whole * 0.98;
+            dials += has(h, "NR");
             dark += gone;
             flips += gone && !was;
             was = gone;
-            sum += h.ops.empty() ? 0 : h.ops[0].rgba & 0xFF;
+            uint32_t bright = 0;  // whatever is written: nothing is dimmed on purpose there
+            for (const Op& o : h.ops)
+                if (o.text) bright = std::max(bright, o.rgba & 0xFF);
+            sum += bright;
         }
-        check(fewer > frames * 0.2 && fewer < frames * 0.7 && dark < frames * 0.05,
+        check(fewer > frames * 0.2 && fewer < frames * 0.9 && dark < frames * 0.05,
               "displays half gone: parts missing, share of the time", double(fewer) / frames);
+        check(dials > frames * 0.65 && dials < frames * 0.9, "  one instrument is still there, share of the time",
+              double(dials) / frames);
         check(sum / frames < 255 * 0.9 && sum / frames > 255 * 0.4, "  dimmed, on average to", sum / frames / 255);
         check(flips < 60, "  dark for a blink, times a minute", flips);
-        Hud a, b;
+        Glass a, b;
         d.time = 17.35;
         a.draw(d, r, 1920, 1080, 1, true);
         b.draw(d, r, 1920, 1080, 1, true);
         bool same = a.ops.size() == b.ops.size();
         for (size_t i = 0; same && i < a.ops.size(); ++i) same = a.ops[i].rgba == b.ops[i].rgba;
         check(same, "  the same moment looks the same", same);
+        const auto harmed = [&](double level) {  // share of the time that something is missing or clearly dimmer
+            int n = 0, seen = 0;
+            d.sys.displays = level;
+            for (double t = 0; t < 60; t += 1 / 30.) {
+                d.time = t;
+                h.draw(d, r, 1920, 1080, 1, true);
+                uint32_t bright = 0;
+                for (const Op& o : h.ops)
+                    if (o.text) bright = std::max(bright, o.rgba & 0xFF);
+                ++n;
+                seen += bright < 204 || h.ops.size() < whole * 0.98;
+            }
+            return double(seen) / n;
+        };
+        check(harmed(0.1) > 0.5, "  one second after they began to fail it shows, share of the time", harmed(0.1));
+        d.sys.displays = 0.02;
+        int told = 0;
+        for (double t = 0; t < 10; t += 0.1)
+            d.time = t, h.draw(d, r, 1920, 1080, 1, true), told += has(h, "DISPLAY FAIL");
+        check(told > 70, "  and the crew messages say so, times in 100", told);
         d.sys.displays = 1;
         h.draw(d, r, 1920, 1080, 1, true);
-        check(h.ops.empty(), "displays gone: nothing drawn", double(h.ops.size()));
+        check(h.ops.size() == 4 && !has(h, "NR"), "displays gone: only the frames and their glass",
+              double(h.ops.size()));
         d.engine = false;
         h.draw(d, r, 1920, 1080, 1, true);
-        check(has(h, "ENGINE OUT") && h.ops.size() == 7, "  but warnings still come", double(h.ops.size()));
+        check(has(h, "ENGINE OUT") && !has(h, "NR"), "  but warnings still come", double(h.ops.size()));
     }
     {  // radar out, wind, gauges
         Data d = plain();
@@ -698,12 +616,12 @@ int main() {
             r.slot[k] = {d.pos + V3{std::sin(k * 5 * kDeg), std::cos(k * 5 * kDeg), 0} * 150.0, true, 0.1};
         d.traffic = {{d.pos + V3{90, 60, 24}, 0, 1}};
         d.sys.radarOut = true;
-        Hud h;
+        Glass h;
         h.draw(d, r, 1920, 1080, 1, true);
         const size_t n = h.ops.size();
         r.works = false;
         for (auto& e : r.slot) e.hit = false;
-        Hud g;
+        Glass g;
         g.draw(d, r, 1920, 1080, 1, true);
         check(has(h, "RADAR OUT") && has(h, "+24") && n == g.ops.size(), "RADAR OUT: no echoes, traffic stays",
               double(n));
@@ -712,12 +630,13 @@ int main() {
             Radar q;
             e.m.turn({0, 0, -head * kDeg});
             e.sys.wind = wind;
-            Hud w;
+            Glass w;
             w.draw(e, q, 1920, 1080, 1, true);
             double up = 0, all = 0;
-            const double cy = Hud::kBottom - Hud::kFootH / 2, cx = Hud::kEdge + Hud::kWide / 2 + 97;
+            const double cy = Glass::kBottom - Glass::kLeftH + Glass::kFrame + 325,
+                         cx = Glass::kEdge + Glass::kFrame + 23;
             for (const Op& o : w.ops)
-                if (!o.text && o.rgba == kInk) {
+                if (!o.text && o.rgba == Glass::gWhite) {
                     const Box b = boxOf(o, 1920, 1080);
                     const double x = (b.x0 + b.x1) / 2 - cx, y = (b.y0 + b.y1) / 2 - cy,
                                  area = (b.x1 - b.x0) * (b.y1 - b.y0);
@@ -735,18 +654,18 @@ int main() {
             e.sys.fuel = fuel;
             e.sys.temp = temp;
             Radar q;
-            Hud k;
+            Glass k;
             k.draw(e, q, 1920, 1080, 1, true);
             for (const Op& o : k.ops)
-                if (o.str == s && o.rgba >> 8 != kCoal >> 8) return o.rgba;
+                if (o.str == s) return o.rgba;
             return 0;
         };
-        check(
-            colour(0.5, 0.3, "50 %") == kInk && colour(0.15, 0.3, "15 %") == kAmber && colour(0.07, 0.3, "7 %") == kRed,
-            "fuel: white, amber under 20 %, red under 8 %", 1);
-        check(colour(0.5, 0.8, "80 %") == kInk && colour(0.5, 0.95, "95 %") == kAmber &&
-                  colour(0.5, 1.1, "110 %") == kRed,
-              "temperature: amber over 90 %, red over the red line", 1);
+        check(colour(0.5, 0.3, "50 %") == Glass::gGreen && colour(0.15, 0.3, "15 %") == Glass::gYellow &&
+                  colour(0.07, 0.3, "7 %") == Glass::gRed,
+              "fuel: green, yellow under 20 %, red under 8 %", 1);
+        check(colour(0.5, 0.8, "80 %") == Glass::gGreen && colour(0.5, 0.95, "95 %") == Glass::gYellow &&
+                  colour(0.5, 1.1, "110 %") == Glass::gRed,
+              "temperature: yellow over 90 %, red over the red line", 1);
     }
     {  // the pictures: there in every size, and drawn as large as they are
         std::string dir = __FILE__;

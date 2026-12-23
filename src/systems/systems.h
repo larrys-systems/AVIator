@@ -2,6 +2,7 @@
 //
 //   faults.h   which failure is on: test mode, random failures, one failure leading to another
 //   engine.h   fuel, engine temperature, fire, loss of power
+//   engine_fire.h  the game's own fire for it
 //   rotor.h    blades, hydraulics, pedals, gearbox
 //   weather.h  wind, rain, ice, birds
 //

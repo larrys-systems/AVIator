@@ -1,6 +1,5 @@
 // Puts the flight display and the menu on the screen.
 #pragma once
-#include "display/hud.h"
 #include "display/hud_glass.h"
 #include "display/menu.h"
 #include "settings/settings.h"
@@ -14,8 +13,7 @@ public:
 
 private:
     const cfg::Config& cfg_;
-    hud::Hud simple_;  // two styles, one at a time
-    hud::Glass glass_;
+    hud::Glass hud_;
     double last_ = -1;
     int mode_ = 0;
     int pictures_[hud::kImageSizes][hud::kImgs] = {};  // 0 not asked yet, else ViceHook's number + 1, -1 missing

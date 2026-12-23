@@ -1,7 +1,7 @@
 // Writes what the flight display draws in 17 situations, one operation per line: 0 rectangle, 1 text, 2 picture with
 // its name. hud_direct2d.cpp turns that into pictures, so the display can be judged without the game.
-//   hud_preview [height of the window, 1440] [hud_scale, 1] [style, 0] > ops.txt
-// Style: 0 like the game, 1 glass cockpit, 2 glass cockpit in knots and feet. Damage, fuel and weather from scene 6 on.
+//   hud_preview [height of the window, 1440] [hud_scale, 1] [units, 0] > ops.txt
+// Units: 0 km/h and metres, 1 knots and feet. Damage, fuel and weather from scene 6 on.
 #include <cstdio>
 #include <cstdlib>
 #include "advisors/guide.h"
@@ -17,7 +17,7 @@ static M3 att(double head, double pitch, double bank) {
 int main(int argc, char** argv) {
     const double tall = argc > 1 ? std::atof(argv[1]) : 1440, wide = tall * 16 / 9,
                  scale = argc > 2 ? std::atof(argv[2]) : 1;
-    const int style = argc > 3 ? std::atoi(argv[3]) : 0;
+    const bool knots = argc > 3 && std::atoi(argv[3]);
     for (int i = 0; i < 17; ++i) {
         Data d;
         Radar r;
@@ -202,15 +202,9 @@ int main(int argc, char** argv) {
             w.tick(0.03, d, r);
         }
         Glass h;
-        h.knots = style == 2;
-        const auto draw = [&](bool full) {
-            if (style)
-                h.draw(d, r, wide, tall, scale, full);
-            else
-                h.Hud::draw(d, r, wide, tall, scale, full);
-        };
-        draw(i != 5);
-        if (i == 2) draw(true);
+        h.knots = knots;
+        h.draw(d, r, wide, tall, scale, i != 5);
+        if (i == 2) h.draw(d, r, wide, tall, scale, true);
         std::printf("SCENE %d %zu\n", i, h.ops.size());
         for (const Op& o : h.ops)
             std::printf("%d %f %f %f %f %08X %d %s\n", o.img >= 0 ? 2 : o.text, o.x, o.y, o.w, o.h, o.rgba, o.align,

@@ -4,6 +4,7 @@
 #include <limits>
 #include <random>
 #include "systems/engine.h"
+#include "systems/engine_fire.h"
 #include "flight/helis.h"
 using namespace fl;
 using eng::Engine;
@@ -55,6 +56,7 @@ struct Bench {
     In in;
     Out o;
     double fps = 60, t = 0;
+    bool flames = true;  // the game lights the fire when asked
     explicit Bench(const Heli& heli_, double fuel = 1) : h(&heli_) {
         e.enter(heli_, fuel);
         in.torque = hover(heli_);
@@ -65,6 +67,7 @@ struct Bench {
         double s0 = 0;
         for (; s0 < T; s0 += in.dt, t += in.dt) {
             in.dt = 1 / fps;
+            in.burning = flames && o.wantsFire;
             o = e.tick(in, a, *h, s);
             if (stop && stop(o)) break;
         }
@@ -584,6 +587,111 @@ static void powerTests() {
     }
 }
 
+// The game's side of the fire: it catches after `delay` seconds, or never (-1).
+static void realFireTests() {
+    std::printf("-- the game's own fire\n");
+    const double dt = 1 / 60.;
+    struct Fake {
+        EngineFire f;
+        double delay = 0.1, lit = -1, t = 0;
+        bool on = false;
+        int lights = 0, douses = 0, failed = 0;
+        void run(double T, double dt, bool want) {
+            for (double x = 0; x < T; x += dt, t += dt) {
+                if (lit >= 0 && delay >= 0 && t - lit >= delay) on = true, lit = -1;
+                const auto d = f.tick(dt, want, on);
+                if (d.light) ++lights, lit = t;
+                if (d.douse) ++douses, on = false, lit = -1;
+                failed += d.failed;
+            }
+        }
+    };
+    {
+        Fake g;
+        g.run(5, dt, false);
+        check(!g.lights && !g.douses, "no failure: the game is left alone", g.lights + g.douses);
+        g.on = true;
+        g.run(5, dt, false);
+        check(!g.douses && !g.f.burning, "  a fire that isn't ours isn't put out", g.douses);
+    }
+    {
+        Fake g;
+        g.run(0.05, dt, true);
+        check(g.lights == 1 && !g.f.burning, "asked for, not burning yet: no warning", g.lights);
+        g.run(20, dt, true);
+        check(g.lights == 1 && g.f.burning, "it burns, asked for once", g.lights);
+        g.on = false;
+        g.run(0.2, dt, true);
+        check(g.f.burning, "  a flicker doesn't count", g.f.burning);
+        g.run(0.35, dt, true);
+        check(g.lights == 2, "  gone out by itself: lit again", g.lights);
+        g.run(2, dt, true);
+        check(g.f.burning && g.f.possible, "  and burns", g.lights);
+        g.run(5, dt, false);
+        check(g.douses == 1 && !g.on && !g.f.burning, "repaired: put out", g.douses);
+    }
+    {
+        Fake g;
+        g.on = true;
+        g.run(2, dt, true);
+        check(!g.lights && g.f.burning, "burning already when the failure comes: not lit again", g.lights);
+        g.run(5, dt, false);
+        check(g.douses == 1 && !g.on, "  and put out with it", g.douses);
+    }
+    {
+        Fake g;
+        g.delay = -1;
+        g.run(20, dt, true);
+        check(g.failed == 1 && !g.f.possible && !g.f.burning, "never catches: given up", g.lights);
+        const int n = g.lights;
+        g.f.reset();
+        g.run(20, dt, true);
+        check(g.lights == n && !g.f.burning, "  for good, in the next helicopter too", g.lights);
+    }
+    for (const double fps : {10., 60.}) {  // as measured in the game: 0.15 of its health a second
+        FireProof f;
+        float health = 0.98f;
+        const auto burn = [&](double T) {
+            for (double t = 0; t < T; t += 1 / fps) {
+                health = std::max(0.f, health - float(0.15 / fps));
+                if (const float k = f.tick(true, health); k >= 0) health = k;
+            }
+        };
+        burn(60);
+        check(health > 0.95f, "the game's flames don't ruin the engine before its time", health);
+        health -= 0.4f;
+        burn(10);
+        check(health > 0.5f && health < 0.6f, "  a crash meanwhile counts", health);
+        check(f.tick(false, 0.3f) < 0, "  no flames: left alone", 0);
+        float whole = 1000;  // on a big scale, in whole numbers
+        FireProof w;
+        for (int i = 0; i < 600; ++i)
+            if (const float k = w.tick(true, --whole); k >= 0) whole = k;
+        check(whole >= 998, "  the same for health up to 1000", whole);
+    }
+    {
+        FireShield f;
+        f.tick(false, 2);
+        check(!f.up, "no fire: it can be damaged", f.up);
+        f.tick(true, 2);
+        check(f.up, "  it burns: the game can't blow it up", f.up);
+        f.tick(true, 3);
+        f.tick(true, 3);
+        check(!f.up, "  crashed: it can again, for this fire", f.up);
+        f.tick(false, 3);
+        f.tick(true, 3);
+        check(f.up, "  the next fire starts anew", f.up);
+    }
+    {
+        Bench x(heli("swift"));
+        x.flames = false;
+        x.a = with(sys::EngineFire);
+        x.run(200);
+        check(x.o.wantsFire && x.o.engine && !x.o.part.fire && x.o.fx.power == 1, "no flames: no fire, no damage",
+              x.o.fx.power);
+    }
+}
+
 static void fireTests() {
     std::printf("-- fire, engine out\n");
     const Heli& h = heli("swift");
@@ -841,6 +949,7 @@ int main() {
     leakTests();
     heatTests();
     powerTests();
+    realFireTests();
     fireTests();
     frames();
     nonsense();

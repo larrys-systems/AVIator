@@ -2,6 +2,12 @@
 
 AVIator is not stable yet, so its versions start with 0. The ones up to 0.17.0 were first numbered 1.x, and up to 0.16.1 the mod was called RealHeli.
 
+## 0.18.0 (2026-12-23)
+
+- The engine fire is a real one: the game sets the helicopter on fire, and the warning only shows while it burns. If the game can't, there is no engine fire
+- The flight display is always the glass cockpit. The style that looked like the game's own display and the setting `hud_style` are gone.
+- Failing displays flicker and lose instruments from the first second, and the crew messages say DISPLAY FAIL.
+
 ## 0.17.1 (2026-12-23)
 
 - A helicopter that had run dry no longer affects the engine of the next one you get into.

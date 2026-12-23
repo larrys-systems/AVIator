@@ -44,35 +44,25 @@ void Screen::paint(const hud::Op& o, int size) {
     const int id = picture(o.img, size);
     if (id >= 0) return drawImage(id, o.x, o.y, o.w, o.h, alpha / 255.0f);
     // The picture is missing: a plain rectangle where something has to be behind the text.
-    const bool pill = o.img == hud::PillMint || o.img == hud::PillAmber;
-    const bool backing = o.img == hud::BezelLeft || o.img == hud::BezelRight || o.img == hud::Disc ||
-                         o.img == hud::Band || o.img == hud::Stick || (o.img >= hud::CueMint && o.img <= hud::CueRed);
-    if (pill)
-        drawRect(o.x, o.y, o.w, o.h, withAlpha(o.img == hud::PillMint ? hud::kMint : hud::kAmber, alpha));
-    else if (backing)
+    if (o.img == hud::BezelLeft || o.img == hud::BezelRight)
         drawRect(o.x, o.y, o.w, o.h, withAlpha(hud::kCoal, alpha * 2 / 3));
 }
 
 void Screen::draw(const hud::Data& d, const hud::Radar& radar) {
     const int panels = cfg_.n(cfg::Hud);
     if (!panels) return;
-    const bool real = cfg_.n(cfg::HudStyle) == 0, both = panels == 2;
-    hud::Hud& h = real ? static_cast<hud::Hud&>(glass_) : simple_;
-    const int mode = panels + 4 * cfg_.n(cfg::HudStyle) + 8 * cfg_.n(cfg::HudUnits);
+    const int mode = panels + 4 * cfg_.n(cfg::HudUnits);
     if (d.time - last_ >= 1.0 / cfg_[cfg::HudRate] - 0.004 || mode_ != mode) {
         last_ = d.time;
         mode_ = mode;
         RECT c;
         if (!windowSize(c)) return;
-        h.shade = cfg_[cfg::HudShade];
-        h.showAlerts = cfg_.on(cfg::HudWarnings);
-        if (real) {
-            glass_.knots = cfg_.on(cfg::HudUnits);
-            glass_.draw(d, radar, c.right, c.bottom, cfg_[cfg::HudScale], both);
-        } else
-            simple_.draw(d, radar, c.right, c.bottom, cfg_[cfg::HudScale], both);
+        hud_.shade = cfg_[cfg::HudShade];
+        hud_.showAlerts = cfg_.on(cfg::HudWarnings);
+        hud_.knots = cfg_.on(cfg::HudUnits);
+        hud_.draw(d, radar, c.right, c.bottom, cfg_[cfg::HudScale], panels == 2);
     }
-    for (const hud::Op& o : h.ops) paint(o, h.imageSize);
+    for (const hud::Op& o : hud_.ops) paint(o, hud_.imageSize);
 }
 
 void Screen::draw(menu::Menu& m, bool inHeli, bool hovering) {

@@ -21,15 +21,17 @@ struct In {
     double dt = 0;
     bool running = true, standing = false;  // standing: on its skids
     double torque = 0.7, rpm = 1, airspeed = 0, agl = 0,
-           rain = 0;     // torque: Readout::torque, 1.05 is everything it has
-    double health = -1;  // the game's engine health 0..1, -1 unknown
-    double tank = -1;    // the game's own tank 0..1, -1 unknown: then ours is worked out here
+           rain = 0;       // torque: Readout::torque, 1.05 is everything it has
+    double health = -1;    // the game's engine health 0..1, -1 unknown
+    double tank = -1;      // the game's own tank 0..1, -1 unknown: then ours is worked out here
+    bool burning = false;  // the game says it is on fire
 };
 struct Out {  // engine false: it has stopped. fill: what the game's tank should hold from now on, -1 leave it
     fl::Effects fx;
     sys::Status part;
     bool engine = true;
     double fill = -1;
+    bool wantsFire = false;  // it should be burning: the game is asked for the flames
 };
 
 // hours: a full tank in real life, in a normal cruise. share: how much of the full weight is fuel.
@@ -80,7 +82,7 @@ public:
                                                  10 * dt);  // a skid that lifts for a frame doesn't start it over
 
         repairs(a, s);
-        fire(level(a, sys::EngineFire), in.standing, dt);
+        fire(level(a, sys::EngineFire), in.burning, in.standing, dt);
         const bool out = a.on(sys::EngineOut), turning = in.running && !out && !flame_ && !cooked_ && !burnt_;
         fuel(level(a, sys::FuelLeak), torque * rpm, turning, in.standing, game, s, dt);
         heat(a, torque, turning, air, rain, s, dt);
@@ -98,6 +100,7 @@ public:
                      cough = std::max(0.0, std::sin(time_ * 0.83) * std::sin(time_ * 1.31) - 0.8) * 5;
         Out o;
         o.engine = !dead;
+        o.wantsFire = wants_;
         if (game && std::fabs(fuel_ - tank) > 1e-7) {
             o.fill = fuel_;
             last_ = fuel_;
@@ -136,7 +139,7 @@ private:
     double temp_ = kWarm, left_ = kFire, pace_ = 1;  // left_: what the fire has still to eat, in seconds at its worst
     double torque_ = 0.7, stand_ = 0, time_ = 0;
     bool flame_ = false, cooked_ = false, burnt_ = false;  // why it stopped: no fuel, too hot, fire
-    bool burning_ = false, doused_ = false, filling_ = false,
+    bool wants_ = false, burning_ = false, doused_ = false, filling_ = false,
          byFault_ = false;  // byFault_: too hot because of the Overheat fault
     bool hadLeak_ = false, hadHeat_ = false, hadFire_ = false;
 
@@ -196,18 +199,19 @@ private:
     }
 
     // It eats its way through the engine; on the ground somebody puts it out. Once out it stays out until the fault is
-    // new.
-    void fire(double level, bool standing, double dt) {
-        burning_ = level > 0 && !burnt_ && !doused_;
+    // new. Without flames in the game nothing happens.
+    void fire(double level, bool flames, bool standing, double dt) {
+        wants_ = level > 0 && !burnt_ && !doused_;
+        burning_ = wants_ && flames;
         if (!burning_) return;
         pace_ = std::max(level, 0.2);
         left_ = std::max(0.0, left_ - dt * pace_);
         if (left_ <= 0) {
             burnt_ = true;
-            burning_ = false;
+            wants_ = burning_ = false;
         } else if (standing && stand_ > 5) {
             doused_ = true;
-            burning_ = false;
+            wants_ = burning_ = false;
         }
     }
 
