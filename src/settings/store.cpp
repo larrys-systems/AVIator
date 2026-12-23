@@ -65,7 +65,7 @@ bool SettingsStore::load(bool force) {
         const cfg::Item& t = cfg::kItems[cfg::kPhysics[i]];
         if (read(kPresetSection, t.key, v))
             cfg_.mine[i] = fl::clamp(v, t.lo, t.hi);
-        else
+        else if (cfg::kPhysics[i] != cfg::TailSpin)  // newer than the rest: an older preset flies with the default
             cfg_.hasMine = false;
     }
     game::log("settings loaded (%s, collective %s)", cfg::valueText(cfg::kItems[cfg::Preset], cfg_.preset()).c_str(),

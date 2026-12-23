@@ -79,6 +79,7 @@ enum class Alert {  // from Gearbox on: they last, worst first
     Obstacle,
     Sink,
     Bank,
+    TailSpin,
     Overspeed,
     Traffic,
     BirdStrike,
@@ -112,7 +113,7 @@ struct Data {
     M3 m;
     V3 pos, vel;
     double agl = 0;  // skids to whatever is below
-    double vne = 70, g = 1, torque = 0, rpm = 1, vrs = 0;
+    double vne = 70, g = 1, torque = 0, rpm = 1, vrs = 0, slip = 0;
     double collective = 0.5, pitch = 0, roll = 0, yaw = 0;
     bool flying = false;  // our physics are at work, so the engine figures mean something
     bool engine = true, tail = true, boom = true, wpt = false;  // boom: false when the whole tail is gone
@@ -190,6 +191,7 @@ inline Alert danger(const Data& d, const Radar& radar) {  // what the flying its
     if (d.vrs > 0.25) return Alert::Vortex;  // early: there is about a second before it bites
     if (ahead > 5) return Alert::Obstacle;
     if (sink > 4.5 && !d.glide.on) return Alert::Sink;
+    if (d.slip > 0.3) return Alert::TailSpin;  // early, while the pedal still holds it
     if (bank > 65 && !d.standing) return Alert::Bank;
     return Alert::None;
 }

@@ -2,6 +2,10 @@
 
 AVIator is not stable yet, so its versions start with 0. The ones up to 0.17.0 were first numbered 1.x, and up to 0.16.1 the mod was called RealHeli.
 
+## Unreleased
+
+- Loss of tail rotor effectiveness: slow, at high power and with the wind from the left, the nose can start to spin right. Left pedal, less power or more speed stop it (`tail_spin`)
+
 ## 0.18.0 (2026-12-23)
 
 - Bird strikes are real: one only happens when one of the game's own birds goes through your main rotor. They no longer come at random.

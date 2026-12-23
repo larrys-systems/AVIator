@@ -56,6 +56,7 @@ void Cockpit::readState(hud::Data& d, const fl::Sense& s, double rest) {
         d.g = r.thrustG;
         d.torque = r.torque;
         d.vrs = r.vrs;
+        d.slip = r.slip;
     }
     spool_.tick(s.dt, s.engine, s.inAir, d.flying, r.rpm);
     d.rpm = spool_.rpm;

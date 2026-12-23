@@ -791,12 +791,15 @@ private:
 
     // ---- the lit caption panel on top of the instrument board ----
     void annunciator(const Data& d, const Radar& radar) {
-        static const char* const names[] = {
-            nullptr,        "PULL UP",    "LOWER COLLECTIVE", "CLIMB, CLIMB",  "DESCEND, DESCEND", "ENGINE FIRE",
-            "ENGINE OUT",   "FUEL OUT",   "TAIL ROTOR",       "LOW ROTOR RPM", "VORTEX RING",      "OBSTACLE AHEAD",
-            "SINK RATE",    "BANK ANGLE", "OVERSPEED",        "TRAFFIC",       "BIRD STRIKE",      "GEARBOX",
-            "ROTOR DAMAGE", "HYDRAULICS", "ENGINE HOT",       "LOW POWER",     "FUEL LEAK",        "LOW FUEL",
-            "PEDALS STUCK", "ICE"};
+        static const char* const names[] = {nullptr,         "PULL UP",          "LOWER COLLECTIVE",
+                                            "CLIMB, CLIMB",  "DESCEND, DESCEND", "ENGINE FIRE",
+                                            "ENGINE OUT",    "FUEL OUT",         "TAIL ROTOR",
+                                            "LOW ROTOR RPM", "VORTEX RING",      "OBSTACLE AHEAD",
+                                            "SINK RATE",     "BANK ANGLE",       "LEFT PEDAL",
+                                            "OVERSPEED",     "TRAFFIC",          "BIRD STRIKE",
+                                            "GEARBOX",       "ROTOR DAMAGE",     "HYDRAULICS",
+                                            "ENGINE HOT",    "LOW POWER",        "FUEL LEAK",
+                                            "LOW FUEL",      "PEDALS STUCK",     "ICE"};
         static_assert(std::size(names) == kAlerts);
         const Alert a = d.warning ? *d.warning : alert(d, radar);
         if (!names[int(a)]) return;

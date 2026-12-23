@@ -324,6 +324,10 @@ int main() {
             all(d);
             d.m.turn({0, 75 * kDeg, 0});
         });
+        is(Alert::TailSpin, "the tail rotor letting go over the lasting ones", [&](Data& d, Radar&) {
+            all(d);
+            d.slip = 0.4;
+        });
         is(Alert::Gearbox, "the gearbox first among the lasting ones", [&](Data& d, Radar&) { all(d); });
         is(Alert::None, "radar out: it can't warn of an obstacle", [&](Data& d, Radar& r) {
             d.vel = {0, 30, 0};
@@ -594,7 +598,9 @@ int main() {
         check(!missing, "every clip has its wav, missing", missing);
         for (int i = 1; i < kAlerts; ++i) {
             const Alert a = Alert(i);
-            if (a == Alert::Lower || a == Alert::Climb || a == Alert::Descend || a == Alert::Traffic) continue;
+            if (a == Alert::Lower || a == Alert::Climb || a == Alert::Descend || a == Alert::Traffic ||
+                a == Alert::TailSpin)  // others speak for these; the last is only shown
+                continue;
             guide::Voice v;
             guide::Guide g;
             guide::Spot s;

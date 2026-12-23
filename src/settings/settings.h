@@ -23,6 +23,7 @@ enum Id {
     Drag,
     Turbulence,
     Vortex,
+    TailSpin,
     GroundEffect,
     SavePreset,
     Cyclic,
@@ -133,6 +134,9 @@ constexpr Item kItems[] = {
     {Vortex, "vortex_ring", "Vortex ring", Flight, Kind::Slider, 0, 2, 0.1, 1.0, "%",
      "Sink fast straight down and you fall in your own rotor wash. W won't save you.",
      "Push the nose forward to get out. 100 %: like real. 0 %: off."},
+    {TailSpin, "tail_spin", "Tail rotor stall", Flight, Kind::Slider, 0, 2, 0.1, 1.0, "%",
+     "Slow, at high power, wind from the left: the tail lets go and the nose spins right.",
+     "Left pedal, less power, nose forward. 100 %: like real. 0 %: off."},
     {GroundEffect, "ground_effect", "Ground cushion", Flight, Kind::Slider, 0, 1.5, 0.1, 1, "%",
      "Extra lift close to the ground.", ""},
     {SavePreset, nullptr, "Save as My preset", Flight, Kind::Action, 0, 0, 0, 0, "Save",
@@ -251,31 +255,31 @@ constexpr bool inOrder() {
 static_assert(inOrder(), "kItems must follow Id");
 
 // ---- presets: only what decides how it flies. Sensitivity, inversion and keys are yours and stay ----
-constexpr Id kPhysics[] = {Enabled, Collective, LeverSpeed, Assist,     Level,  Agility,
-                           Weight,  Power,      Drag,       Turbulence, Vortex, GroundEffect};
+constexpr Id kPhysics[] = {Enabled, Collective, LeverSpeed, Assist, Level,    Agility,     Weight,
+                           Power,   Drag,       Turbulence, Vortex, TailSpin, GroundEffect};
 constexpr int kPhysicsCount = int(std::size(kPhysics)), kBuiltIn = 6, kMine = 6, kCustom = 7;
 struct PresetInfo {
     double v[kPhysicsCount];
     const char *help, *help2;
 };
 constexpr PresetInfo kPresets[kBuiltIn] = {
-    //  on lever speed assist level agil  weight power drag turb vortex ground
-    {{0, 0, 0.8, 0.80, 0.00, 1.00, 1.00, 1.00, 1.0, 0.3, 1.0, 1.0},
+    //  on lever speed assist level agil  weight power drag turb vortex tail ground
+    {{0, 0, 0.8, 0.80, 0.00, 1.00, 1.00, 1.00, 1.0, 0.3, 1.0, 1.0, 1.0},
      "The game's own helicopter physics, auto hover included.",
      "The display, voice and landing guidance still work."},
-    {{1, 0, 0.8, 1.00, 1.00, 1.60, 0.20, 1.40, 1.3, 0.0, 0.0, 1.0},
+    {{1, 0, 0.8, 1.00, 1.00, 1.60, 0.20, 1.40, 1.3, 0.0, 0.0, 0.0, 1.0},
      "Light, strong and quick. Levels itself when you let go.",
      "Nothing in the air can surprise you."},
-    {{1, 0, 0.8, 1.00, 0.35, 1.20, 0.60, 1.20, 1.0, 0.1, 0.2, 1.0},
+    {{1, 0, 0.8, 1.00, 0.35, 1.20, 0.60, 1.20, 1.0, 0.1, 0.2, 0.3, 1.0},
      "Some weight and momentum, and it slowly levels itself.",
      "A good start if Combat is too much."},
-    {{1, 0, 0.8, 0.80, 0.00, 1.00, 1.00, 1.00, 1.0, 0.3, 1.0, 1.0},
+    {{1, 0, 0.8, 0.80, 0.00, 1.00, 1.00, 1.00, 1.0, 0.3, 1.0, 1.0, 1.0},
      "The default. Real mass, keeps its tilt, W and S stay easy.",
      "Made for hard turns and combat landings."},
-    {{1, 1, 0.8, 0.60, 0.00, 0.90, 1.10, 1.00, 1.0, 0.6, 1.0, 1.0},
+    {{1, 1, 0.8, 0.60, 0.00, 0.90, 1.10, 1.00, 1.0, 0.6, 1.0, 1.0, 1.0},
      "Like Combat, but W and S move a real power lever.",
      "The nose swings when you change power."},
-    {{1, 1, 0.6, 0.15, 0.00, 0.80, 1.25, 1.00, 1.0, 1.0, 1.0, 1.0},
+    {{1, 1, 0.6, 0.15, 0.00, 0.80, 1.25, 1.00, 1.0, 1.0, 1.0, 1.0, 1.0},
      "Almost no help: power, speed and wind all push it around,",
      "and you hold it steady yourself. Hard to fly on a keyboard."},
 };

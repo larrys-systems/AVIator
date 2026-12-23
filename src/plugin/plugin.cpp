@@ -141,6 +141,7 @@ void Plugin::applySettings() {  // from the table to where it's used, except wha
     t.pedals = c[Pedals];
     t.turbulence = c[Turbulence];
     t.vortexRing = c[Vortex];
+    t.tailSpin = c[TailSpin];
     t.groundEffect = c[GroundEffect];
     failures_.engine.fuel = c.on(Fuel);
     failures_.engine.burn = c[FuelBurn];
@@ -596,10 +597,10 @@ void Plugin::logDebug(const fl::Sense& s) {
     nextLog_ = now_ + 500;
     const fl::Readout& r = pilot_.model.out;
     log("air %d hit %d h %.1f v %.1f %.1f %.1f | in up %.2f dn %.2f p %.2f r %.2f y %.2f | col %.2f trq %.2f rpm %.2f "
-        "g %.2f vrs %.2f stock %.1f up %.2f | dt %.4f off %.3f missed %d",
+        "g %.2f vrs %.2f slip %.2f stock %.1f up %.2f | dt %.4f off %.3f missed %d",
         s.inAir, s.collided, s.height, s.vel.x, s.vel.y, s.vel.z, s.up, s.down, s.pitch, s.roll, s.yaw,
-        pilot_.collective, r.torque, r.rpm, r.thrustG, r.vrs, pilot_.stockLift, s.m.u.z, s.dt, pilot_.attitudeError,
-        skipped_);
+        pilot_.collective, r.torque, r.rpm, r.thrustG, r.vrs, r.slip, pilot_.stockLift, s.m.u.z, s.dt,
+        pilot_.attitudeError, skipped_);
     const sys::Status& y = failures_.status;
     const fl::Effects& x = s.fx;
     log("sys hdg %.0f turn %.0f tilt %.0f | fuel %.2f (%.0f min) temp %.2f | power %.2f drive %.2f lift %.2f drag %.2f "

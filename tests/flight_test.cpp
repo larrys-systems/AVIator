@@ -764,6 +764,103 @@ int main() {
             check(was && !p.holding, "  auto hover won't hold you in it", p.model.out.vrs);
         }
     }
+    std::printf("-- the tail rotor loses its grip: slow, at high power, wind from the left\n");
+    for (const Heli& e : kHelis) {
+        enum Act { Nothing, Pedal, LessPower, Nose };
+        struct Run {
+            double slip = 0, spin = 0, over = -1, turned = 0;  // over: seconds until the spin has stopped
+        };
+        // Hands off the pedals until the nose swings round, then one way out of it. from: the wind, 0 ahead, -90 left.
+        const auto climb = [&](double from, double wind, double up, Act act, double strength = 1, double fps = 45,
+                               bool hold = false, double assist = 0.8, double T = 14) {
+            Pilot p;
+            p.lever = false;
+            p.tune = calm();
+            p.tune.tailSpin = strength;
+            p.tune.assist = assist;
+            p.enter(e);
+            Game g;
+            g.dt = 1 / fps;
+            g.pos.z = 200;
+            Run r;
+            double at = -1;
+            const V3 blow = V3{-std::sin(from * kDeg), -std::cos(from * kDeg), 0} * wind;
+            for (double t = 0; t < T; t += g.dt) {
+                Sense s = g.sense();
+                s.fx.wind = blow;
+                s.up = t > 1 ? up : 0;
+                if (hold && t > 0.5 && !p.holding) p.hold(true);
+                const double rate = -g.ang.z / kDeg, slip = p.model.out.slip;
+                r.slip = std::max(r.slip, slip);
+                r.spin = std::max(r.spin, rate);
+                if (t > 1) r.turned += rate * g.dt;
+                if (at < 0 && (act == Pedal ? slip > 0.3 : rate > 45)) at = t;
+                if (act != Nothing && at >= 0) {
+                    if (act == Pedal) s.yaw = clamp(rate / 10, 0, 1);
+                    if (act == LessPower) s.up = 0;
+                    if (act == Nose)
+                        s.pitch = clamp(
+                            (-20 - std::asin(clamp(g.m.f.z, -1, 1)) / kDeg - 0.3 * p.model.rates.x / kDeg) / 12, -1, 1);
+                    if (r.over < 0 && t > at + 0.3 && rate < 10) r.over = t - at;
+                }
+                g.step(p.tick(s));
+            }
+            return r;
+        };
+        Run r = climb(-90, 10, 1, Nothing);
+        std::snprintf(b, sizeof b, "%s: W in 10 m/s from the left, no pedal: spins right, deg/s", e.name);
+        check(r.spin > 60 && r.spin < 200, b, r.spin);
+        const double slow = climb(-90, 10, 1, Nothing, 1, 22).spin, fast = climb(-90, 10, 1, Nothing, 1, 120).spin;
+        check(std::fabs(slow - fast) < 15, "  22 against 120 fps, deg/s", slow - fast);
+        r = climb(-90, 10, 1, Pedal);
+        check(r.spin < 45, "  left pedal at the warning: fastest turn, deg/s", r.spin);
+        r = climb(-90, 10, 1, LessPower);
+        check(r.over > 0 && r.over < 4, "  spinning, W let go: over after, s", r.over);
+        r = climb(-90, 10, 1, Nose);
+        check(r.over > 0 && r.over < 9, "  spinning, nose forward: over after, s", r.over);
+        r = climb(-90, 10, 1, Nothing, 0.3);
+        check(r.spin < 40, "  Casual (30 %): fastest turn, deg/s", r.spin);
+        r = climb(-90, 10, 1, Nothing, 0);
+        check(r.slip == 0 && r.spin < 20, "  0 %: none, deg/s", r.spin);
+        r = climb(-90, 10, 1, Nothing, 1, 45, true);
+        check(std::fabs(r.turned) < 30, "  auto hover, W held: turned, deg", r.turned);
+        Run still, breeze, storm;
+        for (int from = -180; from < 180; from += 30) {
+            still.slip = std::max(still.slip, climb(from, 0, 1, Nothing).slip);
+            breeze.slip = std::max(breeze.slip, climb(from, 5, 1, Nothing).slip);
+            for (double assist : {0.15, 0.8})
+                storm.slip = std::max(storm.slip, climb(from, 13, 0, Nothing, 1, 45, false, assist).slip);
+        }
+        check(still.slip < 0.01, "  W in still air: never", still.slip);
+        check(breeze.slip < 0.2, "  W in a breeze of 5 m/s from anywhere: never", breeze.slip);
+        check(storm.slip < 0.2, "  hovering in 13 m/s from anywhere: never", storm.slip);
+        double hard = 0;  // turns with the stick pulled, both ways, and stopping hard with the nose up
+        for (double bank : {50., 70., -50., -75., 0.})
+            for (double v : {0.4, 0.7, 1.0}) {
+                Pilot p;
+                p.lever = false;
+                p.tune = calm();
+                p.enter(e);
+                Game g;
+                g.dt = 1 / 45.;
+                g.pos.z = 300;
+                g.vel = {0, v * e.vne, 0};
+                g.m.turn(g.m.f * (bank * kDeg));
+                for (double t = 0; t < 8; t += g.dt) {
+                    Sense s = g.sense();
+                    if (bank != 0)
+                        s.pitch = t < 4 ? 1 : 0;
+                    else
+                        s.pitch = clamp((clamp(g.vel.y * 2.2, -8, 35) - std::asin(clamp(g.m.f.z, -1, 1)) / kDeg -
+                                         0.3 * p.model.rates.x / kDeg) /
+                                            12,
+                                        -1, 1);
+                    g.step(p.tick(s));
+                    hard = std::max(hard, p.model.out.slip);
+                }
+            }
+        check(hard < 0.25, "  hard turns and hard stops: most", hard);
+    }
     std::printf("-- the game's rotor stops without a word\n");
     for (double fps : {22., 42., 120.})
         for (int up = 0; up < 2; ++up) {
