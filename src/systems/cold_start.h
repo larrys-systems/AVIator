@@ -78,6 +78,7 @@ public:
     std::string note(const std::string& key) const {
         char b[96];
         switch (stage) {
+            case Dark: return stopping_ ? key + ": start again" : key;
             case Idle: return stopping_ ? key + ", or hold it: back to full" : key;
             case Battery:
                 std::snprintf(b, sizeof b, "%s%s",
@@ -101,6 +102,50 @@ public:
         }
         return b;
     }
+    // ---- the panel with the switches ----
+    enum Control { BatterySwitch, StarterSwitch, FuelSwitch, Throttle };
+    bool isOn(Control c) const {  // where it stands
+        switch (c) {
+            case BatterySwitch: return power();
+            case StarterSwitch: return stage == Cranking || (stage == LightUp && n1 < 0.5);  // lets go by itself
+            case FuelSwitch: return lit();
+            default: return stage == RunUp || stage == Off;
+        }
+    }
+    int next() const {  // the control to move now, -1 there is nothing to do. Off for good is not a request
+        switch (stage) {
+            case Dark: return stopping_ ? -1 : BatterySwitch;
+            case Battery: return stopping_ ? BatterySwitch : StarterSwitch;
+            case Cranking: return fuelNow() ? FuelSwitch : -1;
+            case Idle: return stopping_ ? FuelSwitch : Throttle;
+            default: return -1;
+        }
+    }
+    std::string order() const {
+        switch (next()) {
+            case BatterySwitch: return stopping_ ? "BATTERY OFF" : "BATTERY ON";
+            case StarterSwitch: return "STARTER ON";
+            case FuelSwitch: return stopping_ ? "FUEL OFF" : "FUEL ON";
+            case Throttle: return "THROTTLE TO FLY";
+            default: return stage == Dark ? "ENGINE OFF" : cue();
+        }
+    }
+    std::string why() const {  // the last try went wrong
+        return stage != Battery || stopping_ ? ""
+               : hot_                        ? "Hot start, fuel cut. Cool the engine with the starter"
+               : dry_                        ? "It didn't light. Is there fuel?"
+                                             : "";
+    }
+    double progress() const {  // 0..1 of what is waited for, -1 nothing
+        if (next() >= 0) return -1;
+        switch (stage) {
+            case Cranking: return temp > kCool ? kCool / temp : n1 / 0.24;
+            case LightUp: return std::min(1.0, n1 / kIdle);
+            case RunUp: return rotor;
+            default: return -1;
+        }
+    }
+    double enough() const { return stage == Cranking && temp <= kCool ? kFuelAt / 0.24 : 0; }  // on the same scale
     bool good() const { return stage == Dark || stage == Battery || stage == Idle || fuelNow() || !on(); }  // your turn
 
 private:

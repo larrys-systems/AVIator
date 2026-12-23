@@ -436,8 +436,8 @@ void Plugin::coldStart(fl::Sense& s, fl::V3 pos) {
     turned_ = ours ? cold_.rotor : -1;
     s.up = 0;
     call<uint64_t>(DISABLE_CONTROL_ACTION, 0, FLY_UP, 1);
-    // Without a display, or before it has power, the next step comes as a message.
-    if ((cold_.power() && cfg_.n(cfg::Hud)) || !cold_.good() || !due(now_, nextHint_)) return;
+    // With the display switched off, the next step comes as a message.
+    if (cfg_.n(cfg::Hud) || !cold_.good() || !due(now_, nextHint_)) return;
     nextHint_ = now_ + (cold_.stopping() ? 3600000 : 15000);  // you know that you switched it off
     const std::string key = cfg::keyName(cfg_.n(cfg::StartKey));
     showNotification(

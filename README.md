@@ -19,7 +19,7 @@ AVIator is a realistic helicopter mod for GTA 6 (GTA VI) story mode on PC. It re
 - **Engine-out help** that talks you through an autorotation. It never steers for you.
 - **Fuel, engine heat, wind, rain, ice, birds and thin air at height.** Each can be switched off.
 - **Vibration** in the camera and the gamepad when the helicopter is in trouble.
-- **Cold start and shutdown** by hand, if you like: battery, starter, fuel, throttle. The engine runs on when you get out.
+- **Cold start and shutdown** by hand, if you like: battery, starter, fuel, throttle, on a panel whose switches move and flash when it is your turn. The engine runs on when you get out.
 - **Auto hover** on a key, off until you press it.
 
 ![Autorotation after an engine failure](docs/engine_out.png)

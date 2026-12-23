@@ -1,4 +1,5 @@
 #include "plugin/cockpit.h"
+#include "display/start_panel.h"
 #include <algorithm>
 #include <cmath>
 #include "game/vicehook.h"
@@ -39,6 +40,7 @@ hud::Data Cockpit::tick(const fl::Sense& s, fl::V3 pos, double rest, const ColdS
         d.note = start.note(cfg::keyName(cfg_.n(cfg::StartKey)));
         d.cueGood = start.good();
         d.result.clear();
+        d.start = hud::startOf(start, cfg::keyName(cfg_.n(cfg::StartKey)));
     }
     watchTraffic(d, s, airborne);
     warn(d, s, airborne);

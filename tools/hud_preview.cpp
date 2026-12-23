@@ -1,4 +1,4 @@
-// Writes what the flight display draws in 17 situations, one operation per line: 0 rectangle, 1 text, 2 picture with
+// Writes what the flight display draws in 24 situations, one operation per line: 0 rectangle, 1 text, 2 picture with
 // its name. hud_direct2d.cpp turns that into pictures, so the display can be judged without the game.
 //   hud_preview [height of the window, 1440] [hud_scale, 1] [units, 0] > ops.txt
 // Units: 0 km/h and metres, 1 knots and feet. Damage, fuel and weather from scene 6 on.
@@ -18,7 +18,7 @@ int main(int argc, char** argv) {
     const double tall = argc > 1 ? std::atof(argv[1]) : 1440, wide = tall * 16 / 9,
                  scale = argc > 2 ? std::atof(argv[2]) : 1;
     const bool knots = argc > 3 && std::atoi(argv[3]);
-    for (int i = 0; i < 17; ++i) {
+    for (int i = 0; i < 24; ++i) {
         Data d;
         Radar r;
         r.works = i != 5;
@@ -119,7 +119,7 @@ int main(int argc, char** argv) {
                     s.fuelMinutes = 0.6, s.temp = 0.95, s.wind = {0, 21, 0};
                 if (i == 13)
                     d.flying = false, d.standing = true, d.vel = {}, d.agl = 0, s.refuelling = true, s.fuel = 0.46;
-                if (i > 13) {
+                if (i > 13 && i < 17) {
                     d.engine = false;
                     d.torque = 0;
                     s.powerLost = 1;
@@ -196,6 +196,37 @@ int main(int argc, char** argv) {
             d.avoid = -1;
             d.trafficText = "12 O'CLOCK  700 m";
             d.traffic = {{d.pos + V3{-5, 130, 10}, -4, 3}};
+        }
+        if (i > 16) {  // by hand: 17 dark, 18 starter, 19 fuel now, 20 light-up, 21 throttle, 22 hot start, 23 stopping
+            ColdStart c;
+            ColdStart::In in;
+            in.dt = 0.05;
+            const auto wait = [&](double t) {
+                for (in.press = false; t > 0; t -= in.dt) c.tick(in);
+            };
+            const auto press = [&] {
+                in.press = true;
+                c.tick(in);
+            };
+            c.begin();
+            if (i > 17) press();
+            if (i > 17) press();
+            if (i > 17) wait(i == 18 || i == 22 ? 1 : 4);
+            if (i > 19) press();
+            if (i > 19) wait(i == 20 ? 2 : 14);
+            if (i == 23) c.shutDown(1, 0.4), wait(3);
+            d.flying = false;
+            d.standing = true;
+            d.vel = {};
+            d.agl = 0;
+            d.wpt = false;
+            d.dark = !c.power();
+            d.rpm = c.rotor;
+            d.sys.temp = c.temp;
+            d.cue = c.cue();
+            d.note = c.note("Page Up");
+            d.cueGood = c.good();
+            d.start = startOf(c, "Page Up");
         }
         if (i > 5) {
             Warner w;

@@ -3,6 +3,7 @@
 #include <map>
 #include <random>
 #include <set>
+#include <tuple>
 #include "advisors/guide.h"
 #include "display/hud_glass.h"
 using namespace hud;
@@ -786,6 +787,69 @@ int main() {
               land({4, 15, 0}, true, {0, 1, 0}));
         check(land({0, -5, 0}, true, {0, 1, 0}) < 60, "  and so does rolling backwards",
               land({0, -5, 0}, true, {0, 1, 0}));
+    }
+    {  // the start panel: every moment of a start, a hot one and a shutdown, in all sizes and with the longest key names
+        int out = 0, cross = 0, left = 0, frames = 0, blind = 0;
+        std::set<std::string> which;
+        for (const auto& [H, wide, scale] : {std::tuple{1080., 16 / 9., 1.},
+                                             {1440., 16 / 9., 0.8},
+                                             {1080., 4 / 3., 1.6},
+                                             {720., 16 / 9., 0.8},
+                                             {2160., 21 / 9., 1.}})
+            for (const char* key : {"Page Up", "Scroll Lock", "X"})
+                for (int kind = 0; kind < 3; ++kind) {
+                    ColdStart c;
+                    if (kind == 2)
+                        c.shutDown(1, 0.4);
+                    else
+                        c.begin();
+                    double hurry = 0;
+                    for (double t = 0; t < 45; t += 0.25) {
+                        ColdStart::In in;
+                        in.dt = 0.25;
+                        hurry += 0.25;
+                        in.press = c.next() >= 0 ? std::fmod(t, 1) == 0 : kind == 1 && hurry > 6 && (hurry = 0, true);
+                        c.tick(in);
+                        Data d;
+                        d.standing = true;
+                        d.time = t;
+                        d.sys.temp = c.temp;
+                        d.dark = !c.power();
+                        d.start = startOf(c, key);
+                        Glass g;
+                        const double W = H * wide, one = H / 1080, S = std::min(one * scale, 1.2 * one);
+                        g.draw(d, Radar(), W, H, scale, true);
+                        if (d.start.on != has(g, "BATTERY")) ++blind;
+                        ++frames;
+                        if (!d.start.on) continue;
+                        const double x0 = W / 2 - StartPanel::kWide / 2 * S, x1 = W - x0,
+                                     y0 = (Glass::kBottom + 12) * one, y1 = y0 + StartPanel::kHigh * S;
+                        if (y1 > H - 20 * one) ++left;
+                        std::vector<Box> words;
+                        bool display = false;
+                        for (const Op& o : g.ops) {
+                            const Box b = boxOf(o, W, H);
+                            display |= o.img >= 0;  // the panel comes first, then the displays
+                            if (display) {
+                                if (b.x0 < x1 && b.x1 > x0 && b.y1 > y0 + 1 && b.y0 < y1)
+                                    ++out, which.insert("display");
+                                continue;
+                            }
+                            if (b.y0 < y0 - 1) ++out, which.insert("above " + o.str);
+                            if (b.x0 < x0 - 1 || b.x1 > x1 + 1 || b.y1 > y1 + 1) ++out, which.insert(o.str);
+                            if (o.text) words.push_back(b);
+                        }
+                        for (size_t a = 0; a < words.size(); ++a)
+                            for (size_t q = a + 1; q < words.size(); ++q)
+                                if (words[a].x0 < words[q].x1 && words[q].x0 < words[a].x1 &&
+                                    words[a].y0 < words[q].y1 && words[q].y0 < words[a].y1)
+                                    ++cross, which.insert(words[a].s + " / " + words[q].s);
+                    }
+                }
+        for (const std::string& s : which) std::printf("      %s\n", s.c_str());
+        check(!out && !left, "start panel, every moment: outside its plate or the window", out + left);
+        check(!cross, "  texts over each other", cross);
+        check(!blind && frames > 2000, "  there while it is needed, also in the dark, and gone after", blind);
     }
     std::printf(bad ? "%d FAILED\n" : "all passed\n", bad);
     return bad != 0;

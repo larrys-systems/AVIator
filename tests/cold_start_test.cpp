@@ -170,6 +170,31 @@ int main() {
             check(s.c.note("Page Up").size() < 45, "the hint fits its line", double(s.c.note("Page Up").size()));
         }
     }
+    {  // the panel: one control at a time asks to be moved, and moving it is what the key does
+        Start s;
+        std::string asked;
+        bool one = true, moved = true;
+        for (int frames = 0; s.c.on() && frames < 60 * 60; ++frames) {
+            const int n = s.c.next();
+            one &= (n >= 0) == s.c.good() && (n < 0) == (s.c.progress() >= 0) && s.c.progress() <= 1;
+            if (n < 0) {
+                s.frame();
+                continue;
+            }
+            asked += char('0' + n);
+            const bool was = s.c.isOn(ColdStart::Control(n));
+            s.press();
+            moved &= !was && s.c.isOn(ColdStart::Control(n));
+        }
+        check(asked == "0123", "the panel asks for battery, starter, fuel, throttle", double(asked.size()));
+        check(one && moved, "  each one moves when the key is pressed, and otherwise it shows a wait", one);
+        s.c.shutDown(1, 0.4);
+        check(s.c.next() == 2 && s.c.isOn(ColdStart::FuelSwitch), "shutdown: first the fuel", s.c.next());
+        s.press();
+        check(s.c.next() == 0 && !s.c.isOn(ColdStart::FuelSwitch), "  then the battery", s.c.next());
+        s.press();
+        check(s.c.next() == -1 && s.c.order() == "ENGINE OFF", "  then it asks for nothing", s.c.next());
+    }
     std::printf(bad ? "\n%d FAILED\n" : "\nall ok\n", bad);
     return bad;
 }

@@ -136,6 +136,13 @@ struct Data {
         double speed = 0, pitch = 0, reach = 0;
         V3 drift;
     } glide;
+    struct Start {  // the engine is started or stopped by hand: start_panel.h
+        bool on = false, stopping = false, ready = false;
+        bool at[4] = {};                 // battery, starter, fuel, throttle: where they stand
+        int next = -1;                   // the one to move now, -1 wait
+        double progress = -1, mark = 0;  // 0..1 of what is waited for, and where it is enough. -1, 0 none
+        std::string key, say, note, why;
+    } start;
     std::string result, resultNote;
     bool resultGood = false;  // after a landing
     // Other aircraft (traffic.h). level: 0 around, 1 near, 2 "traffic", 3 collision course

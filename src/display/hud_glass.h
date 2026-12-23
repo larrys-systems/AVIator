@@ -5,7 +5,7 @@
 // left corner of each screen.
 #pragma once
 #include <cctype>
-#include "display/hud.h"
+#include "display/start_panel.h"
 
 namespace hud {
 
@@ -53,7 +53,7 @@ inline std::string inKnotsAndFeet(const std::string& s) {
     return out;
 }
 
-class Glass : public Canvas {
+class Glass : public StartPanel {
 public:
     bool knots = false;  // knots, feet, feet a minute. Otherwise km/h, metres, metres a second
     // kEdge, kBottom: the left one stands above the game's vehicle card and map
@@ -84,6 +84,9 @@ public:
         const double ias = fl::len(air), v = fl::len(d.vel), ground = std::hypot(d.vel.x, d.vel.y),
                      heading = wrap360(std::atan2(d.m.f.x, d.m.f.y) / kDeg), solid = clamp(0.4 + 0.6 * shade, 0, 1);
         feelWind(d);
+        if (d.start.on)  // under the edge where the left panel ends, so nothing can meet
+            overhead(d, one, solid);
+        if (d.dark) return;
         cx = kEdge * one + kFrame * S;
         cy = kBottom * one - (kLeftH - kFrame) * S;
         image(BezelLeft, kLeftW / 2 - kFrame, kLeftH / 2 - kFrame, solid);
@@ -114,6 +117,12 @@ public:
     }
 
 private:
+    void overhead(const Data& d, double one, double solid) {
+        const double was = S;
+        S = std::min(S, 1.2 * one);
+        startPanel(d, W / 2, (kBottom + 12) * one, std::max(solid, 0.85));
+        S = was;
+    }
     double speed(double v) const { return v * (knots ? 1.943844 : 3.6); }
     double height(double m) const { return knots ? m * 3.28084 : m; }
     std::string away(double m) const {
