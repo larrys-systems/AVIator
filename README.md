@@ -1,6 +1,6 @@
 # AVIator
 
-Realistic helicopter flight for GTA VI story mode. AVIator replaces the game's helicopter handling with a rotor flight model: mass, momentum, torque, wind, engine failures and a vortex ring that can kill you. It comes with a glass cockpit, a cockpit voice and an in-game settings menu.
+AVIator is a realistic helicopter mod for GTA 6 (GTA VI) story mode on PC. It replaces the game's helicopter handling with a rotor flight model: mass, momentum, torque, wind, engine failures and a vortex ring that can kill you. It comes with a glass cockpit, a cockpit voice and an in-game settings menu.
 
 > **Early version, not stable yet.** Expect bugs, and expect handling and settings to change between versions. Reports are welcome: see [Problems](#problems).
 
@@ -24,7 +24,7 @@ Realistic helicopter flight for GTA VI story mode. AVIator replaces the game's h
 
 ## Requirements
 
-- GTA VI, build 1.0.2.1. On other builds, traffic warnings and the game's own fuel gauge switch off. If a function the flight model needs is missing, AVIator says so and stays off.
+- GTA 6 (GTA VI), build 1.0.2.1. On other builds, traffic warnings and the game's own fuel gauge switch off. If a function the flight model needs is missing, AVIator says so and stays off.
 - [ViceHook](https://github.com/0x000NULL/vicehook) 0.3.2 or newer
 
 Use it in offline story mode only.
