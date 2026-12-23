@@ -32,7 +32,11 @@ public:
     }
     uint64_t image() const { return image_; }
     uint64_t entity() const { return entity_; }  // its address, right after a read. 0 not found
-    bool write(double share) {                   // only right after a read that worked
+    uint64_t address() {                         // of the record, 0 not found
+        Fuel f;
+        return record(f);
+    }
+    bool write(double share) {  // only right after a read that worked
         Fuel f;
         const uint64_t at = record(f);
         if (!at || !std::isfinite(share)) return false;

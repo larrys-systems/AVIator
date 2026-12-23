@@ -430,9 +430,9 @@ void Plugin::coldStart(fl::Sense& s, fl::V3 pos) {
         log("cold start: rotor wanted %.1f %%, the game's %.1f %%, engine %s, %.0f C", turned_ * 100, real * 100,
             runs_ ? "on" : "off", sys::celsius(cold_.temp));
     }
-    turned_ =
-        real < 0 ? -1 : cold_.rotor;  // the blades you see follow the start; where they can't, the game turns them
-    for (int part = 0; part < 2 && turned_ >= 0; ++part) game::turnRotor(tank_.image(), tank_.entity(), part, turned_);
+    // The blades you see follow the start. Where they can't, the game turns them its own way.
+    const bool ours = real >= 0 && game::turnRotors(tank_.image(), tank_.entity(), tank_.address(), cold_.rotor);
+    turned_ = ours ? cold_.rotor : -1;
     s.up = 0;
     call<uint64_t>(DISABLE_CONTROL_ACTION, 0, FLY_UP, 1);
     // Without a display, or before it has power, the next step comes as a message.

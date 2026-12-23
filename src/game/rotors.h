@@ -34,14 +34,24 @@ inline double rotorSpeed(uint64_t image, uint64_t entity, int part) {
         return -1;
     return std::fabs(v[1]) / v[0];
 }
-inline bool turnRotor(uint64_t image, uint64_t entity, int part, double share) {
-    float full = 0;
-    const uint64_t at = rotorOf(image, entity, part);
-    if (!at || rotorSpeed(image, entity, part) < 0 || !memory::read(at + 8, &full, sizeof full) ||
-        !std::isfinite(share))
+// Turns the rotors at a share of full speed. The game works their speed out anew every frame, from the engine: that is in
+// the fuel's record (tank: its address, see tank.h), +0xEC how many engines, +0xF0 where they are. In an engine +0x34 is
+// its speed and +0x70 the most it has, for a helicopter the same numbers as the main rotor's. Found on 2026-12-23 in the
+// game's code and checked against all helicopters around.
+inline bool turnRotors(uint64_t image, uint64_t entity, uint64_t tank, double share) {
+    const uint64_t rotor = rotorOf(image, entity, 0);
+    uint64_t engine = 0;
+    uint32_t count = 0;
+    float full = 0, most = 0, now = 0;
+    if (!rotor || !tank || !std::isfinite(share) || !memory::read(rotor + 8, &full, sizeof full) ||
+        !memory::read(tank + 0xEC, &count, sizeof count) || count != 1 ||
+        !memory::read(tank + 0xF0, &engine, sizeof engine) || !memory::read(engine + 0x70, &most, sizeof most) ||
+        !memory::read(engine + 0x34, &now, sizeof now))
         return false;
-    const float speed = float(fl::clamp(share, 0, 1) * full);
-    return memory::write(at + 12, &speed, sizeof speed);
+    if (!(full >= 5 && full <= 1000) || !(std::fabs(most - full) < 0.01f) || !(now >= -1 && now <= 2 * most))
+        return false;
+    const float speed = float(fl::clamp(share, 0, 1) * most);
+    return memory::write(engine + 0x34, &speed, sizeof speed);
 }
 
 // The bone of a part, 0 if it isn't known. entity: its address, see tank.h.

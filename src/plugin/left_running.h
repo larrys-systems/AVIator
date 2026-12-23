@@ -39,8 +39,7 @@ public:
         }
         const double real = rotorSpeed(tank_.image(), tank_.entity(), 0);
         share_ = std::min(1.0, share_ + 0.08 * dt);
-        for (int part = 0; part < 2 && real >= 0 && real < share_ - 0.005; ++part)
-            turnRotor(tank_.image(), tank_.entity(), part, share_);
+        if (real >= 0 && real < share_ - 0.005) turnRotors(tank_.image(), tank_.entity(), tank_.address(), share_);
         static constexpr double kTell[] = {1, 4, 10, 30};
         if (told_ < 4 && age >= kTell[told_]) {
             ++told_;
