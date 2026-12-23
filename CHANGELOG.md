@@ -11,6 +11,8 @@ AVIator is not stable yet, so its versions start with 0. The ones up to 0.17.0 w
 - Engine failures are easier to survive with the simple W and S: S lowers the collective all the way, and with both released it gives way by itself while the rotor is slow
 - Thin air at height: the higher you are above the sea, the less lift and engine power there is, so every helicopter has a ceiling (`thin_air`, 1 = like real)
 - Loss of tail rotor effectiveness: slow, at high power and with the wind from the left, the nose can start to spin right. Left pedal, less power or more speed stop it, and the voice says "Left pedal" (`tail_spin`)
+- Somebody who falls into the main rotor breaks it, and you fall. The game no longer blows the helicopter up at once
+- The engine temperature (TOT) is shown in °C like in real helicopters, no longer in percent: yellow over 741 °C, red over 791 °C.
 
 ## 0.18.0 (2026-12-23)
 

@@ -22,9 +22,17 @@ public:
     // (seen on 2026-12-23). So it can't be damaged from the moment something comes off until you crash. crashes: how
     // many there were so far, in any flight. The jolt of the part that comes off isn't one.
     bool shield(int crashes) {
+        if (struck_) return crashes == struckAt_;
         const bool lost = ours_.on[MainRotor] || ours_.on[TailRotor] || ours_.on[TailBoom] || since_ < kAgain;
         if (!lost || since_ < 1) seen_ = crashes;
         return lost && crashes == seen_;
+    }
+
+    // The game broke the main rotor in flight without a crash: somebody fell into it. It would blow the helicopter up
+    // a moment later (seen on 2026-12-23), so here, too, it can't be damaged until you crash.
+    void strike(int crashes) {
+        struck_ = true;
+        struckAt_ = crashes;
     }
 
     // Once a frame. gone: what the failures say is gone. broken: what the game says is.
@@ -33,6 +41,7 @@ public:
         Do d;
         wait_ -= dt;
         since_ += dt;
+        if (!broken.on[MainRotor]) struck_ = false;
         // The boom takes the tail rotor with it: that is ours as well then, and not torn off a second time.
         const bool wholeTail = gone.on[TailBoom] && !gaveUp_.on[TailBoom];
         bool repair = false;
@@ -79,5 +88,6 @@ private:
     Parts ours_, gaveUp_;  // ours_: broken because a failure wanted it, not in a crash
     int tries_[kParts] = {}, repairs_ = 0;
     double wait_ = 0, since_ = 99;  // since_: seconds since something was torn off
-    int seen_ = 0;
+    int seen_ = 0, struckAt_ = 0;
+    bool struck_ = false;
 };

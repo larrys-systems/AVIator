@@ -116,7 +116,9 @@ private:
     bool toldFire_ = false, wreck_ = false;
     bool saidWhole_ = false;  // told you that the game doesn't tear parts off
     bool shielded_ = false;   // we made it invincible
+    bool hadRotor_ = false;   // last frame
     int crashes_ = 0, touches_ = 0;
+    DWORD joltAt_ = 0;
     DWORD nextFire_ = 0, nextLoss_ = 0;
 
     // ---- the menu ----

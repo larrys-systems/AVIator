@@ -126,6 +126,20 @@ int main() {
         g.run(5);
         check(!g.broken.on[B::MainRotor] && g.broken.on[B::TailRotor] && !g.failed, "from one test to the next", 0);
     }
+    {  // somebody falls into the main rotor
+        Game g;
+        g.run(5);
+        check(!g.b.shield(3), "a sound helicopter: no shield", 0);
+        g.broken.on[B::MainRotor] = true;
+        g.b.strike(3);
+        check(g.b.shield(3), "the rotor hit something: shielded at once", 0);
+        g.run(5);
+        check(g.b.shield(3) && !g.repairs && !g.torn[0], "  still while it falls, nothing repaired or torn off", 0);
+        check(!g.b.shield(4), "  until it crashes", 0);
+        g.broken = {};
+        g.run(0.1);
+        check(!g.b.shield(3), "  or is repaired", 0);
+    }
     std::printf(bad ? "\n%d FAILED\n" : "\nall passed\n", bad);
     return bad != 0;
 }

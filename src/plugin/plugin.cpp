@@ -279,6 +279,7 @@ void Plugin::enter() {
     if (!same) {
         fire_.reset();
         breakOff_.reset();
+        hadRotor_ = false;
         beforeFire_ = -1;
         toldFire_ = wreck_ = false;
         engineProof_ = tankProof_ = wholeProof_ = {};
@@ -487,6 +488,13 @@ void Plugin::breakParts(const fl::Sense& s) {
     broken.on[BreakOff::TailBoom] = !damage_.boom;
     // The menu takes a test back only while it is open: nothing is repaired for that.
     const bool hold = menu_.open && cfg_.on(cfg::Enabled) && cfg_.n(cfg::TestFail) > 0;
+    if (!damage_.rotor && hadRotor_ && wasActive_ && !gone.on[BreakOff::MainRotor] &&
+        !breakOff_.ours(BreakOff::MainRotor) && now_ - joltAt_ > 1000) {
+        log("break: something got into the main rotor, at %.1f m, %.0f m/s", s.height, fl::len(s.vel));
+        breakOff_.strike(crashes_);
+        shield(true);
+    }
+    hadRotor_ = damage_.rotor;
     const BreakOff::Do d = breakOff_.tick(s.dt, gone, broken, pilot_.active, hold);
     if (d.tear >= 0) {
         const int bone = nativeExists(BREAK_OFF_PART) ? boneOf(tank_.image(), tank_.entity(), d.tear) : 0;
@@ -559,6 +567,7 @@ void Plugin::shield(bool on) {
 void Plugin::withstandFire(bool flames) {
     if (pilot_.contacts != touches_) {
         touches_ = pilot_.contacts;
+        joltAt_ = now_;
         if (pilot_.lastJolt > 4) ++crashes_;
     }
     shield_.tick(flames, crashes_);

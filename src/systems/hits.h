@@ -73,8 +73,13 @@ public:
         if ((open_ += dt) < kVerdict) return o;
         o.lost = lost_;
         o.loss = loss;
+        // A badly hurt engine wears down by itself, about 0.001 at a time (seen on 2026-12-23). A bullet takes 0.011.
+        if (loss < kWear && bang_ >= kNear) {
+            clear();
+            return o;
+        }
         // An explosion throws the helicopter about, so there a jolt proves nothing.
-        const bool hit = bang_ < kNear || (shot_ < kNear && jolt_ > kNear && bird_ > kNear);
+        const bool hit = bang_ < kNear || (shot_ < kNear && jolt_ > kCrash && bird_ > kNear);
         o.what = hit ? Out::Hit : Out::Other;
         clear();
         if (!hit) return o;
@@ -85,7 +90,9 @@ public:
     }
 
 private:
-    static constexpr double kVerdict = 0.15, kNear = 0.4;  // seconds
+    static constexpr double kVerdict = 0.15, kNear = 0.4,
+                            kCrash = 1;  // seconds. kCrash: a wreck sliding along the ground goes on losing health
+    static constexpr double kWear = 0.0025;
     static constexpr double kBreaks = 7;  // things broken per whole health lost: a bullet of 2 % breaks one in 7 times
     static constexpr double kHeavy = 0.15;  // lost within a second or two: enough for the tail rotor to come off
     Health last_, lost_ = Out::none();

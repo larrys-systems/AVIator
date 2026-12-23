@@ -221,7 +221,7 @@ private:
 
     // Loss of tail rotor effectiveness. The rotor turns left seen from above, so power turns the nose right and the tail
     // rotor holds it. Slow, at high power, with the air coming from the left it works in its own wash or in the main
-    // rotor's, and lets go within a second or two; air from behind pushes the tail round as well. Once the nose swings
+    // rotor's, and lets go within about three seconds, twice as fast with right pedal; air from behind pushes the tail round as well. Once the nose swings
     // round by itself the turn keeps it going from any side. Left pedal, less power or more speed end it. Returns what
     // that adds to the turn, rad/s2. bite: how strong, 0 off. A steep bank is a turn being flown, not this.
     double loseTail(const Controls& c, V3 air, double flow, double torque, double bite, double dt) {
@@ -233,7 +233,7 @@ private:
                                  ? 0
                                  : std::max({left, behind, swing}) * clamp((torque - 1.10 + 0.1 * swing) / 0.15, 0, 1) *
                                        clamp((flow - 6 + 3 * swing) / 2.5, 0, 1) * clamp((16 - flow) / 3, 0, 1);
-        slip_ += clamp(feeds - slip_, -dt / 0.8, dt / 1.6);
+        slip_ += clamp(feeds - slip_, -dt / 0.8, dt / (c.yaw < -0.2 ? 1.6 : 3.2));
         out.slip = slip_;
         return -1.5 * slip_ * bite * torque;
     }

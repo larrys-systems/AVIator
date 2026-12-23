@@ -54,6 +54,15 @@ struct Active {
     double of(Fault f) const { return level[f]; }
 };
 
+// Status::temp as the turbine outlet temperature a pilot reads, in degrees Celsius: also in American helicopters.
+// Limits as in a Bell LongRanger: 741 all day (0.9), 791 for a few minutes (1). 481 at idle, 616 in a hover.
+constexpr double kTotYellow = 741, kTotRed = 791;
+inline double celsius(double temp) {
+    constexpr double idle = 0.38, perUnit = (kTotRed - kTotYellow) / 0.1, atIdle = kTotRed - (1 - idle) * perUnit,
+                     outside = 15;
+    return temp < idle ? outside + (atIdle - outside) * temp / idle : kTotRed + (temp - 1) * perUnit;
+}
+
 // For the display and the voice. Everything at its default means nothing is wrong and nothing to show.
 struct Status {
     // engine.h

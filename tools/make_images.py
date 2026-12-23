@@ -206,7 +206,7 @@ ALL = [
         lambda p: dial(p, 115, [(85, 94, G_YELLOW), (94, 105, G_GREEN), (105, 107, G_YELLOW)], [85, 107], 10),
     ),
     ("dial_torque", 72, 72, lambda p: dial(p, 115, [(0, 92, G_GREEN), (92, 102, G_YELLOW)], [102], 10)),
-    ("dial_temp", 72, 72, lambda p: dial(p, 130, [(0, 90, G_GREEN), (90, 100, G_YELLOW)], [100], 10)),
+    ("dial_temp", 72, 72, lambda p: dial(p, 1000, [(0, 741, G_GREEN), (741, 791, G_YELLOW)], [791], 100)),
     (
         "hub",
         14,

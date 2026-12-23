@@ -64,6 +64,24 @@ int main() {
         f.run(1);
         check(f.yes == 2 && !f.other, "shot at without a loss: nothing", f.yes);
     }
+    {
+        Fight f;
+        for (int i = 0; i < 60; ++i) {  // shot at all the time, but only the engine wears down
+            f.lose(H::Engine, 0.001);
+            f.in.shot = true;
+            f.run(0.15);
+        }
+        check(!f.yes && !f.all(), "a hurt engine wearing down under fire: no hits", f.yes);
+        f.bullet(H::Engine, 0.011);
+        check(f.yes == 1, "  a bullet in between: one", f.yes);
+        f.run(1);
+        ++f.in.touches;
+        f.run(0.5);
+        f.lose(H::Body, 0.07);  // sliding along the ground, as in the log of 2026-12-23
+        f.in.shot = true;
+        f.run(0.5);
+        check(f.yes == 1 && f.other == 1, "half a second after a crash: no hit", f.yes);
+    }
     for (int late = 0; late < 6; ++late) {
         Fight f;
         f.lose(H::Body, 0.4);
