@@ -380,10 +380,12 @@ private:
     // nothing else: no levelling, no braking of the drift, and past about 60 degrees of tilt there isn't enough lift to
     // carry you.
     void easyCollective(const Sense& s, double lift, double dt) {
-        if (!s.engine || s.fx.power * s.fx.drive <
-                             0.25) {  // gliding: lever down keeps the rotor turning, up spends it to soften the landing
-            const double to = lift > 0 ? 0.9 : 0.12;
-            collective += clamp(to - collective, -1.5 * dt, 1.5 * dt);
+        // Gliding: lever down keeps the rotor turning, up spends it to soften the landing. Let go, and it stays where the
+        // glide is best, lower while the rotor is slow. Down is all the way down.
+        if (!s.engine || s.fx.power * s.fx.drive < 0.25) {
+            const double rest = 0.12 * clamp((model.out.rpm - 0.7) / 0.2, 0, 1);
+            const double to = lift > 0 ? 0.9 : rest * (1 + lift);
+            collective += clamp(to - collective, -2.5 * dt, 1.5 * dt);
             return;
         }
         const double above =

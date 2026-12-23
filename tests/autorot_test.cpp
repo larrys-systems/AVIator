@@ -26,9 +26,10 @@ struct Flight {
     bool there = false, lowered = false;
     int says[6] = {};
 };
-struct How {  // listens: hears the cues and never looks at the display. smooth: a stick instead of keys
+struct How {  // listens: hears the cues and never looks at the display. smooth: a stick instead of keys. holdsS: until
+              // the pull
     double z = 300, v = 0.6, react = 0.45, fps = 45;
-    bool listens = false, lever = false, holdsW = true, coached = true, smooth = false;
+    bool listens = false, lever = false, holdsW = true, coached = true, smooth = false, holdsS = false;
     Effects fx;
     Tuning tune;
 };
@@ -115,6 +116,7 @@ static Flight fly(const Heli& h, const How& w) {
                      ? 1
                      : 0;  // W still down from before, until told otherwise
         s.up = up;
+        if (w.holdsS && out && up == 0) s.down = 1;
         const Command c = p.tick(s);
         if (c.active) {
             vel = c.vel;
@@ -150,7 +152,7 @@ int main() {
     // out the rotor is gone before the speed is, and from a hover below about 150 m there is no time. Those are only
     // counted.
     const auto good = [](const Flight& f) { return f.there && f.down < 6.5 && f.tilt < 23; };
-    int landed[3] = {};
+    int landed[4] = {};
     for (const Heli& h : kHelis) {
         const bool heavy = h.mass > 5000;
         How w;
@@ -211,19 +213,56 @@ int main() {
             check(f.down > 12, name(h, "W held to the ground, to compare", f), f.down);
         }
         w = {};
-        for (int held = 0; held < 3; ++held)
+        for (int held = 0; held < 4; ++held)
             for (double v : {0.0, 0.3, 0.45, 0.6, 0.85})
                 for (double z : {120., 200., 300.}) {
                     w.v = v;
                     w.z = z;
-                    w.holdsW = held;
+                    w.holdsW = held == 1 || held == 2;
+                    w.holdsS = held == 3;
                     w.react = held == 1 ? 0.25 : 0.45;
                     landed[held] += good(fly(h, w));
                 }
     }
-    check(landed[0] >= 80, "of 135 failures on the keyboard, landed: W not held", landed[0]);
-    check(landed[1] >= 75, "  W held, let go within 0.25 s", landed[1]);
-    check(landed[2] >= 55, "  W held, let go within 0.45 s", landed[2]);
+    check(landed[0] >= 100, "of 135 failures on the keyboard, landed: W not held", landed[0]);
+    check(landed[1] >= 92, "  W held, let go within 0.25 s", landed[1]);
+    check(landed[2] >= 80, "  W held, let go within 0.45 s", landed[2]);
+    check(landed[3] >= 103, "  S held until the pull", landed[3]);
+    // The easy collective without an engine, W held for half a second first and the stick left alone. The two heavy ones,
+    // supervolito and swift don't get the rotor back like that: they need the glide flown.
+    int back = 0;
+    for (const Heli& h : kHelis) {
+        double rpm[2] = {}, lever[2] = {};
+        for (int down = 0; down < 2; ++down) {
+            Pilot p;
+            p.lever = false;
+            p.tune.turbulence = 0;
+            p.enter(h);
+            Sense s;
+            s.height = 1.2;
+            s.dt = 1 / 45.;
+            for (int i = 0; i < 10; ++i) p.tick(s);
+            s.height = 600;
+            s.inAir = true;
+            s.vel = {0, 0.4 * h.vne, 0};
+            for (double t = 0; t < 12; t += s.dt) {
+                s.engine = t < 1;
+                s.up = t > 1 && t < 1.5;
+                s.down = down && t >= 1.5;
+                const Command c = p.tick(s);
+                s.vel = c.vel;
+                s.height += c.vel.z * s.dt;
+                s.m.turn(c.ang * s.dt);
+            }
+            rpm[down] = p.model.out.rpm;
+            lever[down] = p.collective;
+        }
+        const std::string n = h.name;
+        back += rpm[0] > 0.75;
+        check(lever[1] < 0.01, n + ", W for 0.5 s, then S: the lever is all the way down", lever[1]);
+        check(rpm[1] > rpm[0] - 0.01, "  and the rotor at least as fast as without S", rpm[1]);
+    }
+    check(back >= 5, "W for 0.5 s, then nothing: of 9 helicopters, the rotor comes back in", back);
     {  // quiet when there is nothing to do
         autorot::Coach c;
         c.enter(kHelis[6]);
