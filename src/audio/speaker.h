@@ -8,6 +8,7 @@
 #include "audio/sounds.h"
 #include "game/vicehook.h"
 #include "settings/settings.h"
+#include "systems/cold_start.h"
 
 class Speaker {
 public:
@@ -17,6 +18,7 @@ public:
         std::vector<std::string> names(std::begin(guide::kClips), std::end(guide::kClips));
         for (const std::string& n : traffic::clips()) names.push_back(n);
         for (const char* n : autorot::kClips) names.push_back(n);
+        for (const char* n : ColdStart::kClicks) names.push_back(n);
         int missing = 0;
         for (const std::string& n : names) {
             snd::Clip c;
@@ -41,6 +43,10 @@ public:
             play(horn_, tone);
         tone_ = tone;
     }
+    void click(const char* name) {  // a switch: on its own channel, so the voice doesn't swallow it
+        const snd::Clip* k = name && audible() ? find(name) : nullptr;
+        if (k && cfg_[cfg::SwitchVolume] > 0) click_.play(*k, cfg_[cfg::SwitchVolume]);
+    }
     bool busy() const { return voice_.busy(); }
     void sample(const char* name) {
         play(voice_, name);
@@ -54,7 +60,7 @@ public:
 private:
     const cfg::Config& cfg_;
     std::vector<snd::Clip> clips_;
-    snd::Channel voice_, horn_;
+    snd::Channel voice_, horn_, click_;
     int rank_ = 0;
     const char* tone_ = nullptr;
     bool wanted(const guide::Say& s) const {  // the switches on the menu's voice page

@@ -593,13 +593,15 @@ int main() {
         dir = dir.substr(0, dir.find_last_of("/\\")) + "/../sounds/";
         int missing = 0, unlisted = 0;
         const std::set<std::string> listed(std::begin(guide::kClips), std::end(guide::kClips));
-        for (const char* c : guide::kClips) {
+        std::vector<std::string> wavs(std::begin(guide::kClips), std::end(guide::kClips));
+        for (const char* c : ColdStart::kClicks) wavs.push_back(c);
+        for (const std::string& c : wavs) {
             FILE* f = std::fopen((dir + c + ".wav").c_str(), "rb");
             if (f)
                 std::fclose(f);
             else {
                 ++missing;
-                std::printf("      no %s.wav\n", c);
+                std::printf("      no %s.wav\n", c.c_str());
             }
         }
         check(!missing, "every clip has its wav, missing", missing);

@@ -195,6 +195,42 @@ int main() {
         s.press();
         check(s.c.next() == -1 && s.c.order() == "ENGINE OFF", "  then it asks for nothing", s.c.next());
     }
+    {  // what you hear: each control once, when it moves
+        Start s;
+        std::string heard;
+        const auto listen = [&] {
+            if (const char* k = s.c.click()) heard += std::string(k + 3) + " ";
+        };
+        const auto run = [&](double most) {
+            for (double t = 0; t < most && s.c.on(); t += s.in.dt) {
+                if (s.c.next() >= 0 && std::fmod(t, 1) < s.in.dt) s.in.press = true;
+                s.frame();
+                listen();
+            }
+        };
+        s.c.click();
+        run(60);
+        check(heard == "battery_on starter_on fuel_on starter_off throttle_on ", "a start: five clicks",
+              double(heard.size()));
+        std::printf("      %s\n", heard.c_str());
+        heard = "";
+        s.c.shutDown(1, 0.4);
+        listen();
+        run(20);
+        check(heard == "throttle_off fuel_off battery_off ", "a shutdown: three", double(heard.size()));
+        std::printf("      %s\n", heard.c_str());
+        heard = "";
+        s.in.hold = true;
+        s.frame();
+        listen();
+        check(heard == "throttle_on ", "starting by itself: one, not all at once", double(heard.size()));
+        heard = "";
+        s.c.begin();
+        s.c.click();
+        s.frame();
+        listen();
+        check(heard.empty(), "getting into a dark one: silent", double(heard.size()));
+    }
     std::printf(bad ? "\n%d FAILED\n" : "\nall ok\n", bad);
     return bad;
 }

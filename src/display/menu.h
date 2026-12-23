@@ -332,6 +332,7 @@ private:
                                 t.step);  // onto the grid, also from a value typed into the ini
                 d.changed = c[t.id] != was;
                 if (t.id == cfg::Volume && !repeated) d.sample = "h20";
+                if (t.id == cfg::SwitchVolume && !repeated) d.sample = "sw_battery_on";
                 break;
             }
             default: break;

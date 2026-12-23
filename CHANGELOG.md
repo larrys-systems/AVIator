@@ -14,7 +14,7 @@ AVIator is not stable yet, so its versions start with 0. The ones up to 0.17.0 w
 - Somebody who falls into the main rotor breaks it, and you fall. The game no longer blows the helicopter up at once
 - A lost main rotor is called that by the display and the voice, no longer an engine failure
 - Vibration you can feel: the camera and the gamepad shake in a vortex ring, in hard turns, above the top speed, with a damaged or slow rotor, on a hard touch and when you are hit (`camera_shake`, `gamepad_shake`, 0 = off)
-- Cold start, off by default: battery, starter, fuel at 15 %, throttle, all with one key and guided by a panel with switches: the next one flashes and shows the key to press. The blades creep at first and gather speed slowly. Fuel too early is a hot start. Hold the key for a second and the engine starts by itself. It keeps running when you get out, and on the ground the same key stops it: idle, fuel cut, battery off (`cold_start`, `start_key`, Page Up)
+- Cold start, off by default: battery, starter, fuel at 15 %, throttle, all with one key and guided by a panel with switches: the next one flashes and shows the key to press. Every control has its own click (`switch_volume`). The blades creep at first and gather speed slowly. Fuel too early is a hot start. Hold the key for a second and the engine starts by itself. It keeps running when you get out, and on the ground the same key stops it: idle, fuel cut, battery off (`cold_start`, `start_key`, Page Up)
 - The engine temperature (TOT) is shown in °C like in real helicopters, no longer in percent: yellow over 741 °C, red over 791 °C.
 
 ## 0.18.0 (2026-12-23)

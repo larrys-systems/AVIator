@@ -55,7 +55,10 @@ public:
         time_ += dt;
         away_ = in.away ? away_ + dt : 0;
         if (in.hold || away_ > 0.5) {
+            bool stood[4];
+            std::copy(stood_, stood_ + 4, stood);
             reset();
+            if (in.hold) std::copy(stood, stood + 4, stood_);  // you hear them go over
             return in.hold ? "started by itself" : "it moves: started by itself";
         }
         const char* what = in.press ? press() : nullptr;
@@ -112,6 +115,19 @@ public:
             default: return stage == RunUp || stage == Off;
         }
     }
+    // The sound of the control that moved since the last look, null none. Starting by itself moves several: only the
+    // heaviest is heard. After begin() call it once to forget where they stood.
+    const char* click() {
+        const char* s = nullptr;
+        for (const int i : {int(StarterSwitch), int(BatterySwitch), int(FuelSwitch), int(Throttle)}) {
+            const bool now = isOn(Control(i));
+            if (now != stood_[i]) s = kClicks[i * 2 + !now];
+            stood_[i] = now;
+        }
+        return s;
+    }
+    static constexpr const char* kClicks[] = {"sw_battery_on", "sw_battery_off", "sw_starter_on",  "sw_starter_off",
+                                              "sw_fuel_on",    "sw_fuel_off",    "sw_throttle_on", "sw_throttle_off"};
     int next() const {  // the control to move now, -1 there is nothing to do. Off for good is not a request
         switch (stage) {
             case Dark: return stopping_ ? -1 : BatterySwitch;
@@ -152,6 +168,7 @@ private:
     static constexpr double kMoves = 0.09;  // the engine speed at which the rotor begins to move
     static constexpr double kCool = 0.3, kIdle = 0.62, kStarter = 25;  // the starter gives up after that, seconds
     double time_ = 0, ready_ = 0, peak_ = 0, away_ = 0;                // time_: in this stage
+    bool stood_[4] = {true, false, true, true};                        // as with the engine running
     bool hot_ = false, dry_ = false, stopping_ = false;
 
     bool fuelNow() const { return stage == Cranking && n1 >= kFuelAt && temp <= kCool; }

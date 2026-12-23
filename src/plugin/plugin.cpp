@@ -1,6 +1,7 @@
 #include "plugin/plugin.h"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include "version.h"
 
 using namespace game;
@@ -181,7 +182,10 @@ void Plugin::menuDid(const menu::Did& d) {
         store_.saveSoon();
     }
     if (d.save) store_.savePreset();
-    if (d.sample) speaker_.sample(d.sample);
+    if (d.sample && !std::strncmp(d.sample, "sw_", 3))
+        speaker_.click(d.sample);
+    else if (d.sample)
+        speaker_.sample(d.sample);
     if (d.closed && store_.pending()) store_.save();
 }
 
@@ -385,6 +389,7 @@ void Plugin::coldStart(fl::Sense& s, fl::V3 pos) {
         if (wanted && !can) log("cold start: needs a key, and a game version that lets the engine be stopped");
         if (wanted && can && !s.inAir && fl::len(s.vel) < 1 && s.engine && s.rotor && (real < 0.5 || coldAnyway_)) {
             cold_.begin(std::max(real, 0.0));
+            cold_.click();  // found like that, nobody moved them
             turned_ = -1;
             nextEngine_ = now_;
             nextHint_ = now_ + 500;
@@ -406,6 +411,7 @@ void Plugin::coldStart(fl::Sense& s, fl::V3 pos) {
         in.press = false;
     } else
         news = cold_.tick(in);
+    speaker_.click(cold_.click());
     running_ = standing && s.engine && s.rotor && cold_.lit();
     turning_ = real < 0 ? 1 : real;
     if (news) {
