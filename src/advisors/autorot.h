@@ -114,6 +114,7 @@ public:
             cue = phase == Phase::Flare && past(Cue::Flare, wantPitch - pitch, 5, 2) ? Cue::Flare : Cue::Hold;
     }
 
+    // Here and in note(): {up} and {down} are keys or buttons, cfg::named knows which.
     const char* text() const {
         switch (cue) {
             case Cue::Lower: return "LOWER COLLECTIVE";
@@ -123,7 +124,7 @@ public:
             case Cue::Flare: return "FLARE: NOSE UP";
             case Cue::Hold: return phase == Phase::Touch ? "WAIT FOR PULL" : "FLARE: HOLD IT";
             case Cue::Level: return "LEVEL";
-            case Cue::Pull: return "PULL: HOLD W";
+            case Cue::Pull: return "PULL: HOLD {up}";
             default: return "";
         }
     }
@@ -134,7 +135,7 @@ public:
         char b[40];
         const int kmh = int(std::lround(wantSpeed * 3.6 / 5)) * 5;
         switch (cue) {
-            case Cue::Lower: return lever ? "HOLD S" : "LET GO OF W";
+            case Cue::Lower: return lever ? "HOLD {down}" : "LET GO OF {up}";
             case Cue::NoseUp: std::snprintf(b, sizeof b, "SLOW TO %d", kmh); return b;
             case Cue::NoseDown: std::snprintf(b, sizeof b, "SPEED UP TO %d", kmh); return b;
             case Cue::Good: std::snprintf(b, sizeof b, "HOLD %d KM/H", kmh); return b;

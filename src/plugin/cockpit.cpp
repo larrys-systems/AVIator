@@ -37,10 +37,11 @@ hud::Data Cockpit::tick(const fl::Sense& s, fl::V3 pos, double rest, const ColdS
     judgeLanding(d, s);
     if (start.on() || (start.ready() && d.standing)) {
         d.cue = start.cue();
-        d.note = start.note(cfg::startPrompt(cfg_));
+        d.note = cfg::named(start.note(cfg::startPrompt(cfg_)), cfg_);
         d.cueGood = start.good();
         d.result.clear();
         d.start = hud::startOf(start, cfg::startPrompt(cfg_));
+        d.start.note = cfg::named(d.start.note, cfg_);
     }
     watchTraffic(d, s, airborne);
     warn(d, s, airborne);
@@ -126,8 +127,8 @@ void Cockpit::coachGlide(hud::Data& d, const fl::Sense& s) {
             log("autorotation: %s at %.1f m, %.0f m/s, %.1f m/s down, rotor %.2f", was ? "over" : "begins", d.agl,
                 std::hypot(s.vel.x, s.vel.y), -s.vel.z, d.rpm);
         else if (coach_.on() && coach_.cue != before && cfg_.on(cfg::DebugLog))
-            log("autorotation: %s at %.1f m, %.1f m/s down, rotor %.2f, nose wanted at %.0f", coach_.text(), d.agl,
-                -s.vel.z, d.rpm, coach_.wantPitch);
+            log("autorotation: %s at %.1f m, %.1f m/s down, rotor %.2f, nose wanted at %.0f",
+                cfg::named(coach_.text(), cfg_).c_str(), d.agl, -s.vel.z, d.rpm, coach_.wantPitch);
     } else if (coach_.on())
         coach_.tick({}, pilot_.tune);
     sinceGlide_ = coach_.on() ? 0 : sinceGlide_ + s.dt;
@@ -140,8 +141,8 @@ void Cockpit::coachGlide(hud::Data& d, const fl::Sense& s) {
         d.glide.drift = coach_.drift;
         if (coach_.phase == autorot::Phase::Glide)
             d.glide.speed = std::max(1.0, fl::len(s.vel) + coach_.wantSpeed - coach_.fast);
-        d.cue = coach_.text();
-        d.note = coach_.note(pilot_.lever);
+        d.cue = cfg::named(coach_.text(), cfg_);
+        d.note = cfg::named(coach_.note(pilot_.lever), cfg_);
         d.cueGood = coach_.good();
     }
     if (const autorot::Say c = coach_.say(s.dt); c.clip && help == 2) speaker_.say({c.clip, c.rank});

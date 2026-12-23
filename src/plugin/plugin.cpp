@@ -371,7 +371,7 @@ void Plugin::enter() {
     }
     if (!welcomed_) {
         welcomed_ = true;
-        showNotification(("AVIator: " + cfg::keyName(cfg_.n(cfg::MenuKey)) + " opens the settings").c_str());
+        showNotification(("AVIator: " + cfg::prompt(cfg_, cfg::MenuKey, cfg::PadMenu) + " opens the settings").c_str());
     }
     log("flying: %s", heli_->name);
 }

@@ -120,7 +120,7 @@ public:
                 rect(x + 0.012, y - line / 2, 0.003, line, hud::kMint);
             }
             const uint32_t ink = dead ? 0xE9F5F066 : hud::kInk, val = dead ? 0xE9F5F066 : sel ? hud::kMint : hud::kInk;
-            text(t.label, x + 0.032, y, 0.0195, ink, 0);
+            text(cfg::named(t.label, c), x + 0.032, y, 0.0195, ink, 0);
             const double v = t.id == cfg::Preset ? c.preset() : c[t.id];
             if (t.kind == Kind::Slider) {
                 const double bx = x + 0.37, bw = 0.225, f = clamp((v - t.lo) / (t.hi - t.lo), 0, 1),
@@ -155,13 +155,13 @@ public:
                                   : "Save it as My preset at the bottom of this page if you want to keep it.";
         }
         if (listening)
-            a = "Press the new key.",
-            b = t.id == cfg::MenuKey ? "Esc: leave it as it is." : "Esc: leave it as it is. Delete: no key.";
+            a = c.padInUse ? "Press the new key on the keyboard." : "Press the new key.",
+            b = t.id == cfg::MenuKey ? "{esc}: leave it as it is." : "{esc}: leave it as it is. {del}: no key.";
         if (noteFor > 0) {
             text(note, x + 0.032, foot + 0.024, 0.0178, hud::kAmber, 0);
         } else {
-            text(a, x + 0.032, foot + 0.024, 0.0178, hud::kInk, 0);
-            if (b && *b) text(b, x + 0.032, foot + 0.047, 0.0178, hud::kInk, 0);
+            text(cfg::named(a, c), x + 0.032, foot + 0.024, 0.0178, hud::kInk, 0);
+            if (b && *b) text(cfg::named(b, c), x + 0.032, foot + 0.047, 0.0178, hud::kInk, 0);
         }
         text(c.padInUse ? "D-pad  choose and change      A  select      LB / RB  page      X  default      B  close"
                         : "Up / Down  choose      Left / Right  change      Tab  next page      Delete  default      "
@@ -228,7 +228,7 @@ private:
             listening = false;
             return d;
         }
-        if (vk == 0x2E && id != cfg::MenuKey) {
+        if ((vk == 0x2E || vk == 0xC5) && id != cfg::MenuKey) {  // Delete, X
             c.v[id] = 0;
             listening = false;
             d.changed = true;

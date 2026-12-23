@@ -273,7 +273,9 @@ int main() {
                     const int values = it.kind == cfg::Kind::Choice ? int(it.hi) + 1 : 1;
                     cfg::Config e;
                     if (it.kind == cfg::Kind::Slider) e.v[it.id] = it.hi;
-                    for (int v = 0; v < values; ++v) {
+                    for (int u = 0; u < 2 * values; ++u) {
+                        const int v = u / 2;
+                        e.padInUse = u % 2;  // other names, other lengths
                         if (it.kind == cfg::Kind::Choice) {
                             if (it.id == cfg::Preset)
                                 e.usePreset(v);

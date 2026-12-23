@@ -1,5 +1,8 @@
 // Offline checks of the gamepad: sticks and triggers, which device is in use, and LB + RB with a button.
 #include <cstdio>
+#include <initializer_list>
+#include <string>
+#include "advisors/autorot.h"
 #include "display/menu.h"
 #include "flight/gamepad.h"
 #include "settings/settings.h"
@@ -122,6 +125,52 @@ int main() {
     check(cfg::padButton(f, cfg::PadTest) == B, "  backwards, too", f[cfg::PadTest]);
     m.key(0xC4, true, f);
     check(!m.open, "B closes it", 0);
+    std::printf("-- texts name what you fly with\n");
+    const auto word = [](const std::string& t, const std::string& w) {  // on its own, not inside another
+        const auto letter = [](char ch) { return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z'); };
+        for (size_t at = t.find(w); at != std::string::npos; at = t.find(w, at + 1))
+            if ((!at || !letter(t[at - 1])) && (at + w.size() >= t.size() || !letter(t[at + w.size()]))) return true;
+        return false;
+    };
+    f = {};
+    for (int device = 0; device < 2; ++device) {
+        f.padInUse = device;
+        std::string wrong;
+        const auto look = [&](const std::string& t) {
+            for (const char* w : device ? std::initializer_list<const char*>{"W", "S", "Q", "Esc", "Delete", "Enter"}
+                                        : std::initializer_list<const char*>{"RT", "LT"})
+                if (word(t, w)) wrong = t;
+            if (t.find('{') != std::string::npos) wrong = t;
+        };
+        m.show(true);
+        for (m.tab = 0; m.tab < cfg::kTabs; ++m.tab)
+            for (m.row = 0; m.row < int(menu::Menu::rows(m.tab).size()); ++m.row)
+                for (int preset = 0; preset < cfg::kBuiltIn; ++preset)
+                    for (const bool listens : {false, true}) {
+                        f.usePreset(preset);
+                        m.listening = listens && m.at().kind == cfg::Kind::Key;
+                        m.draw(f, 1920, 1080, "0", true, false);
+                        for (const hud::Op& o : m.ops) look(o.str);
+                    }
+        autorot::Coach coach;
+        for (int cue = 0; cue <= int(autorot::Cue::Pull); ++cue) {
+            coach.cue = autorot::Cue(cue);
+            look(cfg::named(coach.text(), f));
+            look(cfg::named(coach.note(true), f));
+            look(cfg::named(coach.note(false), f));
+        }
+        check(wrong.empty(), (std::string(device ? "gamepad: " : "keyboard: ") + "no wrong name " + wrong).c_str(), 0);
+        coach.cue = autorot::Cue::Pull;
+        check(cfg::named(coach.text(), f) == (device ? "PULL: HOLD RT" : "PULL: HOLD W"), "  the last pull", 0);
+        check(cfg::prompt(f, cfg::MenuKey, cfg::PadMenu) == (device ? "LB+RB+Down" : "F1"), "  opens the menu", 0);
+        check(cfg::named("{pedals}", f) == (device ? "LB and RB" : "Q and E"), "  the pedals", 0);
+    }
+    m.tab = cfg::Keys;
+    m.row = 1;
+    f = {};
+    m.listening = true;
+    m.key(0xC5, true, f);
+    check(!m.listening && f.n(cfg::ToggleKey) == 0, "X takes a key away, as Delete does", f[cfg::ToggleKey]);
     std::printf(bad ? "%d FAILED\n" : "all good\n", bad);
     return bad ? 1 : 0;
 }

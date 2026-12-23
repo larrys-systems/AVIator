@@ -66,7 +66,7 @@ public:
         return then ? then : what;
     }
 
-    // The top line of the display. key: its name.
+    // The top line of the display. key: its name. {up} is for cfg::named.
     std::string cue() const {
         switch (stage) {
             case Dark: return "BATTERY";
@@ -100,7 +100,7 @@ public:
                 break;
             case LightUp: std::snprintf(b, sizeof b, "N1 %.0f %%, watch the TOT", n1 * 100); break;
             case RunUp: std::snprintf(b, sizeof b, "Rotor %.0f %%", rotor * 100); break;
-            case Off: return ready() ? "W to lift off" : "";
+            case Off: return ready() ? "{up} to lift off" : "";
             default: return key;
         }
         return b;

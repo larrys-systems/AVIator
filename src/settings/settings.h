@@ -133,11 +133,11 @@ struct Item {
 constexpr Item kItems[] = {
     {Preset, nullptr, "Preset", Flight, Kind::Choice, 0, 7, 1, 3,
      "GTA original|Arcade|Casual|Combat|Realistic|Real life|My preset|Custom", nullptr, nullptr},  // its help: kPresets
-    {Collective, "collective_stays", "W / S", Flight, Kind::Choice, 0, 1, 1, 0, "Climb and sink|Power lever",
+    {Collective, "collective_stays", "{up} / {down}", Flight, Kind::Choice, 0, 1, 1, 0, "Climb and sink|Power lever",
      "Climb and sink: let go and it holds its height.",
      "Power lever: stays where you leave it, like the real collective."},
     {LeverSpeed, "collective_speed", "Power lever speed", Flight, Kind::Slider, 0.2, 2, 0.1, 0.8, "%.1f",
-     "How fast W and S move the power lever.", "Only matters with the power lever."},
+     "How fast {up} and {down} move the power lever.", "Only matters with the power lever."},
     {Assist, "assist", "Trim help", Flight, Kind::Slider, 0, 1, 0.05, 0.8, "%",
      "Low: power swings the nose, it drifts sideways, the nose rises with speed.",
      "High: calm, and it flies banked turns round for you."},
@@ -153,7 +153,7 @@ constexpr Item kItems[] = {
      ""},
     {Turbulence, "turbulence", "Turbulence", Flight, Kind::Slider, 0, 3, 0.1, 0.3, "%", "Bumpy air. 0 %: still.", ""},
     {Vortex, "vortex_ring", "Vortex ring", Flight, Kind::Slider, 0, 2, 0.1, 1.0, "%",
-     "Sink fast straight down and you fall in your own rotor wash. W won't save you.",
+     "Sink fast straight down and you fall in your own rotor wash. {up} won't save you.",
      "Push the nose forward to get out. 100 %: like real. 0 %: off."},
     {TailSpin, "tail_spin", "Tail rotor stall", Flight, Kind::Slider, 0, 2, 0.1, 1.0, "%",
      "Slow, at high power, wind from the left: the tail lets go and the nose spins right.",
@@ -166,7 +166,7 @@ constexpr Item kItems[] = {
     {Cyclic, "cyclic_sensitivity", "Stick sensitivity", Controls, Kind::Slider, 0.2, 3, 0.1, 1, "%",
      "How much tilt you get for the same press.", ""},
     {Pedals, "pedal_sensitivity", "Pedal sensitivity", Controls, Kind::Slider, 0.2, 3, 0.1, 1, "%",
-     "How fast Q and E turn the nose.", ""},
+     "How fast the nose turns with {pedals}.", ""},
     {InvertPitch, "invert_pitch", "Invert pitch", Controls, Kind::Toggle, 0, 1, 1, 0, nullptr,
      "Swaps nose up and nose down.", ""},
     {InvertRoll, "invert_roll", "Invert roll", Controls, Kind::Toggle, 0, 1, 1, 0, nullptr,
@@ -258,19 +258,19 @@ constexpr Item kItems[] = {
     {Traffic, "traffic", "Traffic warnings", Features, Kind::Choice, 0, 2, 1, 2, "Off|Shown|Shown and spoken",
      "Warns you of other aircraft that come too close.", ""},
     {ProtectEngine, "protect_engine", "Protect the engine", Features, Kind::Toggle, 0, 1, 1, 1, nullptr,
-     "Holding S on the ground can't ruin the engine (a bug of the game).", "Crashes and gunfire still count."},
+     "Holding {down} on the ground can't ruin the engine (a bug of the game).", "Crashes and gunfire still count."},
     {ManualStart, "cold_start", "Cold start", Features, Kind::Toggle, 0, 1, 1, 0, nullptr,
-     "You start and stop the engine yourself, step by step with one key (see Keys).",
-     "It runs on when you get out. Hold the key for a second: it starts by itself."},
+     "You start and stop the engine yourself, step by step with one {key}.",
+     "It runs on when you get out. Hold it for a second: it starts by itself."},
     {MenuHover, "menu_hover", "Hover while in this menu", Features, Kind::Toggle, 0, 1, 1, 1, nullptr,
-     "Your keys don't reach the helicopter while the menu is open.",
+     "Your {key}s don't reach the helicopter while the menu is open.",
      "On: it brakes and waits. Off: it flies on by itself."},
     {DebugLog, "debug_log", "Flight log", Features, Kind::Toggle, 0, 1, 1, 0, nullptr,
      "Writes flight data to ViceHook.log twice a second.", "Helps to find out what went wrong."},
 
     {TestFail, nullptr, "Test a failure", Failures, Kind::Choice, 0, sys::kFaults - 1, 1, 0, kFaultChoice.data(),
      "Starts when you close this menu, and stops when you choose Off.",
-     "In flight, its key (see Keys) goes through them at once. Not saved."},
+     "In flight, its {key} (see {keys}) goes through them at once. Not saved."},
     {RandomFail, "random_failures", "Random failures", Failures, Kind::Choice, 0, 3, 1, 0, "Off|Rare|Sometimes|Often",
      "Something breaks every 30, 12 or 4 minutes of flying, on average.",
      "Land and stand still for 8 seconds: that repairs it."},
@@ -293,23 +293,23 @@ constexpr Item kItems[] = {
      "Gunfire and explosions that hit the helicopter can break something.",
      "The harder the hit, the likelier. Land and stand still for 8 seconds: that repairs it."},
 
-    {MenuKey, "menu_key", "This menu", Keys, Kind::Key, 0, 255, 1, 0x70, nullptr, "Enter, then press the new key.", ""},
+    {MenuKey, "menu_key", "This menu", Keys, Kind::Key, 0, 255, 1, 0x70, nullptr, "{ok}, then press the new key.", ""},
     {ToggleKey, "toggle_key", "AVIator physics on / off", Keys, Kind::Key, 0, 255, 1, 0x72, nullptr,
-     "Enter, then press the new key. Delete: no key.", ""},
+     "{ok}, then press the new key. {del}: no key.", ""},
     {HudKey, "hud_key", "Switch the display", Keys, Kind::Key, 0, 255, 1, 0x71, nullptr,
-     "Enter, then press the new key. Delete: no key.", ""},
+     "{ok}, then press the new key. {del}: no key.", ""},
     {HoverKey, "hover_key", "Auto hover", Keys, Kind::Key, 0, 255, 1, 'B', nullptr,
-     "Enter, then press the new key. Delete: no key.",
+     "{ok}, then press the new key. {del}: no key.",
      "Brakes to a stop and stays over the spot until you press it again."},
     {TestKey, "test_key", "Test a failure", Keys, Kind::Key, 0, 255, 1, 0x23, nullptr,
      "In flight: starts the next failure in the list, or repairs the one you test.",
-     "Enter, then press the new key. Delete: no key."},
+     "{ok}, then press the new key. {del}: no key."},
     {PracticeKey, "practice_key", "Practise an engine failure", Keys, Kind::Key, 0, 255, 1, 0x24, nullptr,
      "In flight, 80 m up or more: the engine quits. Land, and it's repaired. Again: stops it.",
-     "Enter, then press the new key. Delete: no key."},
+     "{ok}, then press the new key. {del}: no key."},
     {StartKey, "start_key", "Cold start", Keys, Kind::Key, 0, 255, 1, 0x21, nullptr,
      "The next step of starting or stopping the engine. Held for a second: it starts by itself.",
-     "Enter, then press the new key."},
+     "{ok}, then press the new key."},
     {ResetAll, nullptr, "Reset everything", Keys, Kind::Action, 0, 0, 0, 0, "Reset",
      "All settings on all pages back to their defaults. My preset stays.", ""},
 };
@@ -341,10 +341,10 @@ constexpr PresetInfo kPresets[kBuiltIn] = {
      "Some weight and momentum, and it slowly levels itself.",
      "A good start if Combat is too much."},
     {{1, 0, 0.8, 0.80, 0.00, 1.00, 1.00, 1.00, 1.0, 0.3, 1.0, 1.0, 1.0},
-     "The default. Real mass, keeps its tilt, W and S stay easy.",
+     "The default. Real mass, keeps its tilt, {up} and {down} stay easy.",
      "Made for hard turns and combat landings."},
     {{1, 1, 0.8, 0.60, 0.00, 0.90, 1.10, 1.00, 1.0, 0.6, 1.0, 1.0, 1.0},
-     "Like Combat, but W and S move a real power lever.",
+     "Like Combat, but {up} and {down} move a real power lever.",
      "The nose swings when you change power."},
     {{1, 1, 0.6, 0.15, 0.00, 0.80, 1.25, 1.00, 1.0, 1.0, 1.0, 1.0, 1.0},
      "Almost no help: power, speed and wind all push it around,",
@@ -448,11 +448,31 @@ inline Id padJob(const Config& c, uint16_t button) {
         if (button && padButton(c, job) == button) return job;
     return kCount;
 }
-// What to press for the next step of the cold start, on what you fly with.
-inline std::string startPrompt(const Config& c) {
+// What to press for a function, on what you fly with: its key, or its buttons.
+inline std::string prompt(const Config& c, Id key, Id job) {
     static constexpr const char* names[] = {"", "A", "B", "Up", "Right", "Down"};
-    if (c.n(PadStart) && (c.padInUse || !c.n(StartKey))) return std::string("LB+RB+") + names[c.n(PadStart)];
-    return keyName(c.n(StartKey));
+    if (c.n(job) && (c.padInUse || !c.n(key))) return std::string("LB+RB+") + names[c.n(job)];
+    return keyName(c.n(key));
+}
+inline std::string startPrompt(const Config& c) {
+    return prompt(c, StartKey, PadStart);
+}
+// Texts never name a key themselves: they say {up}, and this puts in W or RT, whichever you fly with.
+inline std::string named(std::string s, const Config& c) {
+    const struct {
+        const char *what, *key, *button;
+    } names[] = {{"{up}", "W", "RT"},
+                 {"{down}", "S", "LT"},
+                 {"{pedals}", "Q and E", c.on(PadRead) && c.on(PadPedals) ? "the right stick" : "LB and RB"},
+                 {"{key}", "key", "button"},
+                 {"{keys}", "Keys", "Pad"},
+                 {"{ok}", "Enter", "A"},
+                 {"{del}", "Delete", "X"},
+                 {"{esc}", "Esc", "B"}};
+    for (const auto& n : names)
+        for (size_t at; (at = s.find(n.what)) != std::string::npos;)
+            s.replace(at, std::strlen(n.what), c.padInUse ? n.button : n.key);
+    return s;
 }
 // Why a key can't be used, null if it can.
 inline const char* keyRefused(int vk, const Config& c, Id forItem) {
