@@ -424,6 +424,7 @@ void Plugin::coldStart(fl::Sense& s, fl::V3 pos) {
             call<uint64_t>(SET_VEHICLE_ENGINE_ON, vehicle_, 0, coasts ? 0 : 1, 1);  // and it doesn't start by itself
     }
     if (!cold_.on()) return;
+    failures_.setTemp(cold_.temp);  // or the reading jumps when the start is over
     if (!cold_.lit()) s.engine = false;
     if ((cold_.rotor > 0 || real > 0) && due(now_, nextTurn_)) {
         nextTurn_ = now_ + 1000;

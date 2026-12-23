@@ -64,7 +64,8 @@ public:
         tank_ = tankOf(h);
         fuel_ = std::isfinite(fuel) ? clamp(fuel, 0, 1) : 1;
     }
-    double fuel() const { return fuel_; }  // 0..1, also while fuel is switched off
+    double fuel() const { return fuel_; }                              // 0..1, also while fuel is switched off
+    void setTemp(double t) { temp_ = clamp(sane(t, temp_), 0, 1.2); }  // what a start by hand made it, below the end
 
     Out tick(const In& in, const sys::Active& a, const fl::Heli& h, const Settings& s) {
         if (!known_ || h.key != key_) enter(h);

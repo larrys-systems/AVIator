@@ -34,6 +34,7 @@ public:
         wind_ = {};
     }
     double fuel() const { return engine_.fuel(); }
+    void setTemp(double t) { engine_.setTemp(t); }
     // Our physics are off: nothing is broken, nothing blows, the tank stays as it is.
     void off() {
         if (idle_) return;

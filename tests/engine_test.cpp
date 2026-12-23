@@ -428,6 +428,12 @@ static void heatTests() {
         x.in.running = false;
         x.run(300);
         check(x.o.part.temp < 0.05 && x.o.engine, "switched off it gets cold", x.o.part.temp);
+        Bench y = x;
+        y.e.setTemp(0.4);
+        y.in.running = true;
+        y.run(1);
+        check(std::fabs(y.o.part.temp - 0.4) < 0.02, "  started by hand: it goes on from the start's temperature",
+              y.o.part.temp);
         x.in.running = true;
         const double t = x.run(300, [](const Out& o) { return o.part.temp > 0.5; });
         check(t < 60, "  and warm again after, s", t);
