@@ -5,6 +5,9 @@
 #include "systems/faults.h"
 #include "flight/helis.h"
 #include "display/menu.h"
+#include "advisors/autorot.h"
+#include "advisors/guide.h"
+#include "advisors/traffic.h"
 using namespace fl;
 static int bad = 0;
 static void check(bool ok, const char* what, double v) {
@@ -105,7 +108,7 @@ int main() {
         m.show(true);
         for (int t = 0; t < cfg::kTabs; ++t) {
             const size_t n = Menu::rows(m.tab).size();
-            check(n > 0 && n <= 14, "  rows on a page", double(n));
+            check(n > 0 && (n <= size_t(Menu::kLines) || m.tab == cfg::Sounds), "  rows on a page", double(n));
             for (size_t i = 0; i < n; ++i) {
                 seen.insert(m.at().id);
                 tap(down);
@@ -198,6 +201,36 @@ int main() {
             check(c.preset() == pre && c.n(cfg::RandomFail) == 1 && c[cfg::FuelBurn] == 11 &&
                       cfg::valueText(cfg::kItems[cfg::FuelBurn], 11) == "11 x",
                   "  failures and fuel leave the preset alone", c.preset());
+        }
+        {  // every sound has its own switch
+            std::vector<std::string> clips(std::begin(guide::kClips), std::end(guide::kClips));
+            for (const char* k : autorot::kClips) clips.push_back(k);
+            for (const std::string& k : traffic::clips()) clips.push_back(k);
+            cfg::Config all, none;
+            for (int i = cfg::kFirstSound; i < cfg::kCount; ++i) none.v[i] = 0;
+            int odd = 0;
+            for (const std::string& k : clips) odd += !all.sound(k) + none.sound(k);
+            check(!odd, "every sound is on by default and can be switched off", odd);
+            odd = 0;
+            for (int i = cfg::kFirstSound; i < cfg::kCount; ++i) {
+                const cfg::Id id = cfg::Id(i);
+                cfg::Config one;
+                one.v[i] = 0;
+                int silent = 0;
+                for (const std::string& k : clips) silent += !one.sound(k);
+                const std::string sample = cfg::sampleOf(cfg::soundOf(id));
+                odd += silent != (sample == "tfc_3" ? 36 : 1) || one.sound(sample);
+                go(id);
+                m.draw(c, 1920, 1080, "", true, false);
+                bool shown = false;
+                for (const hud::Op& o : m.ops) shown |= o.text && o.str == cfg::kItems[i].label;
+                odd += !shown;
+                const Did a = tap(left);
+                odd += !a.changed || a.sample || c.on(id);
+                const Did b2 = tap(enter);
+                odd += !b2.changed || !b2.sample || sample != b2.sample || !c.on(id);
+            }
+            check(!odd, "  a switch silences only its own, is in view, and plays it when it goes on", odd);
         }
         go(cfg::HoverKey);
         tap(enter);

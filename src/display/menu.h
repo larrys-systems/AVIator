@@ -20,6 +20,7 @@ struct Did {  // sample: a sound to play
 class Menu {
 public:
     bool open = false, listening = false;  // listening: the next key becomes the shortcut
+    static constexpr int kLines = 14;      // rows on a page, longer ones scroll
     int tab = 0, row = 0;
     std::string note;
     double noteFor = 0;  // an answer to the last press, for a few seconds
@@ -94,7 +95,7 @@ public:
         S_ = std::min(H, W * 0.75);
         const std::vector<int> list = rows(tab);
         const double w = 0.74, x = -w / 2, line = 0.0365, top = -0.335, first = top + 0.128,
-                     foot = first + 14 * line + 0.012, h = foot + 0.112 - top;
+                     foot = first + kLines * line + 0.012, h = foot + 0.112 - top;
         rect(x, top, w, h, 0x17151CEB);
         rect(x, top, w, 0.003, hud::kMint);
         text("AVIator", x + 0.024, top + 0.036, 0.030, hud::kInk, 0);
@@ -108,16 +109,25 @@ public:
             text(cfg::kTabNames[i], tx + tw / 2, top + 0.082, 0.0165, i == tab ? hud::kMint : 0xE9F5F0B0);
             rect(tx, top + 0.101, tw, i == tab ? 0.0028 : 0.0012, i == tab ? hud::kMint : 0xE9F5F030);
         }
-        for (size_t i = 0; i < list.size(); ++i) {
-            const cfg::Item& t = kItems[list[i]];
-            const double y = first + line * (double(i) + 0.5), right = x + w - 0.036;
-            const bool sel = int(i) == row, dead = idle(t.id, c);
+        const int n = int(list.size()), from = std::clamp(row - kLines / 2, 0, std::max(0, n - kLines));
+        if (n > kLines) {  // where you are in the list
+            const double all = kLines * line;
+            rect(x + w - 0.009, first, 0.003, all, 0xE9F5F020);
+            rect(x + w - 0.009, first + all * from / n, 0.003, all * kLines / n, 0xE9F5F080);
+        }
+        for (int i = from; i < std::min(n, from + kLines); ++i) {
+            const cfg::Item& t = kItems[list[size_t(i)]];
+            const double y = first + line * (i - from + 0.5), right = x + w - 0.036;
+            const bool sel = i == row, dead = idle(t.id, c);
             if (sel) {
                 rect(x + 0.012, y - line / 2, w - 0.024, line, 0x6BE3CC2E);
                 rect(x + 0.012, y - line / 2, 0.003, line, hud::kMint);
             }
             const uint32_t ink = dead ? 0xE9F5F066 : hud::kInk, val = dead ? 0xE9F5F066 : sel ? hud::kMint : hud::kInk;
             text(t.label, x + 0.032, y, 0.0195, ink, 0);
+            if (cfg::isSound(t.id))
+                text(cfg::kGroups[cfg::soundOf(t.id).group].name, x + 0.37, y, 0.0165, dead ? 0xE9F5F066 : hud::kDim,
+                     0);
             const double v = t.id == cfg::Preset ? c.preset() : c[t.id];
             if (t.kind == Kind::Slider) {
                 const double bx = x + 0.37, bw = 0.225, f = clamp((v - t.lo) / (t.hi - t.lo), 0, 1),
@@ -177,6 +187,10 @@ private:
     static bool idle(Id i, const cfg::Config& c) {
         for (Id p : cfg::kPhysics)
             if (i == p && i != cfg::Enabled && !c.on(cfg::Enabled)) return true;
+        if (cfg::isSound(i)) {
+            const cfg::GroupInfo& g = cfg::kGroups[cfg::soundOf(i).group];
+            return !c.on(cfg::Voice) || c[g.master] < g.least || (g.master == cfg::VoiceScore && !c.on(cfg::HudScore));
+        }
         switch (i) {
             case cfg::LeverSpeed: return !c.on(cfg::Collective);
             case cfg::HudScale:
@@ -305,6 +319,7 @@ private:
                 if (t.kind == Kind::Toggle) {
                     c.v[t.id] = n == Nav::Enter ? !c.on(t.id) : n == Nav::Right;
                     d.changed = true;
+                    if (cfg::isSound(t.id) && c.on(t.id)) d.sample = cfg::sampleOf(cfg::soundOf(t.id));
                     break;
                 }
                 if (t.id ==
