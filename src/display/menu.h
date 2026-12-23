@@ -201,6 +201,7 @@ private:
             case cfg::Heat:
             case cfg::Wind:
             case cfg::Rain:
+            case cfg::ThinAir:
             case cfg::Birds: return !c.on(cfg::Enabled);
             default: return false;
         }

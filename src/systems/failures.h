@@ -54,6 +54,7 @@ public:
         bool bird = false;     // one has just hit the rotor
         double tank = -1;      // the game's own fuel tank, 0..1, -1 unknown
         bool burning = false;  // the game says it is on fire
+        double density = 1;    // of the air, see fl::airAt
     };
     // Changes what the pilot is told about the helicopter (s), before Pilot::tick. r: what the model said last frame.
     void tick(fl::Sense& s, const In& in, const fl::Readout& r, const hud::Radar& radar) {
@@ -105,6 +106,7 @@ public:
         e.health = s.engineHealth;
         e.tank = in.tank;
         e.burning = in.burning;
+        e.density = in.density;
         const auto motor = engine_.tick(e, active, h_, es);
         status.fuel = motor.part.fuel;
         status.fuelMinutes = motor.part.fuelMinutes;
@@ -126,6 +128,7 @@ public:
         fl::mix(s.fx, sky.fx);
         fl::mix(s.fx, rot.fx);
         fl::mix(s.fx, motor.fx);
+        s.fx.air = in.density;
         if (engineStopped) s.engine = false;
         if (rotorOff) s.rotor = false;
         if (active.on(sys::TailRotor) || active.on(sys::WholeTail)) s.tailRotor = false;

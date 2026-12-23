@@ -193,10 +193,10 @@ public:
         tail_ = s.tailRotor && s.boom;
         // Could auto hover work with what is broken? Not without pedals, hardly any hydraulics, or the power to stand
         // still.
-        const double power = s.fx.power * s.fx.drive;
-        weak_ = power < 1 || s.fx.lift < 1 || s.fx.load > 1;
-        able_ = !s.fx.pedalsStuck && s.fx.heavy <= 0.7 &&
-                (!weak_ || (power > 0.4 && power * h_.power * tune.power > 1.04 * Model::toHover(s.fx)));
+        // reserve: what a sound engine can give up here, against what a hover up here needs.
+        const double power = s.fx.power * s.fx.drive, reserve = s.fx.air * h_.power * tune.power / Model::toHover(s.fx);
+        weak_ = power < 1 || s.fx.lift < 1 || s.fx.load > 1 || (s.fx.air < 0.95 && reserve < 1.2);
+        able_ = !s.fx.pedalsStuck && s.fx.heavy <= 0.7 && (!weak_ || (power > 0.4 && power * reserve > 1.04));
         if (holding && !canHold()) hold(false);
         Controls c;
         // Keys are on or off, a hand isn't: every input gets a short travel time.
@@ -262,7 +262,8 @@ private:
     V3 sent_, want_, sentAng_, rawAng_, velBias_, angBias_, stick_;
     double airTime_ = 0, groundTime_ = 0, sinceFlight_ = 99, contact_ = 0, hitTime_ = 0, stillTime_ = 0,
            usualDt_ = 1.0 / 60, touched_ = 99;
-    bool engine_ = true, tail_ = true, able_ = true, weak_ = false,  // weak_: less power or lift than it was built with
+    bool engine_ = true, tail_ = true, able_ = true,
+         weak_ = false,  // weak_: less power or lift than it was built with, or hardly enough so high up
         anchored_ = false, headed_ = false, level_ = false;
     V3 at_, trim_, nose_;  // auto hover: metres off the spot (z: off the height), lasting push to lean against, heading
     double turnTrim_ = 0;  // the same push against the nose, with wind on the tail

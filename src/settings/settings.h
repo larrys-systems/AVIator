@@ -62,6 +62,7 @@ enum Id {
     Heat,
     Wind,
     Rain,
+    ThinAir,
     Birds,
     MenuKey,
     ToggleKey,
@@ -222,6 +223,8 @@ constexpr Item kItems[] = {
     {Wind, "wind", "Wind", Failures, Kind::Slider, 0, 2, 0.1, 1, "%",
      "How much the wind pushes you around. It follows the weather.", "0 %: no wind."},
     {Rain, "rain_ice", "Rain and ice", Failures, Kind::Toggle, 0, 1, 1, 1, nullptr, "Rain and ice cost lift.", ""},
+    {ThinAir, "thin_air", "Thin air at height", Failures, Kind::Slider, 0, 5, 0.5, 1, "%",
+     "High up the rotor and the engine have less air to work with.", "100 %: like real. 500 %: five times as strong."},
     {Birds, "birds", "Birds", Failures, Kind::Toggle, 0, 1, 1, 1, nullptr,
      "A bird that flies into your rotor can break something.", ""},
 

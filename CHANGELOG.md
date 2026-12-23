@@ -2,6 +2,10 @@
 
 AVIator is not stable yet, so its versions start with 0. The ones up to 0.17.0 were first numbered 1.x, and up to 0.16.1 the mod was called RealHeli.
 
+## Unreleased
+
+- Thin air at height: the higher you are above the sea, the less lift and engine power there is, so every helicopter has a ceiling (`thin_air`, 1 = like real)
+
 ## 0.18.0 (2026-12-23)
 
 - Bird strikes are real: one only happens when one of the game's own birds goes through your main rotor. They no longer come at random.

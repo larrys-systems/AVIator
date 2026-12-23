@@ -31,6 +31,7 @@ struct How {  // listens: hears the cues and never looks at the display. smooth:
     bool listens = false, lever = false, holdsW = true, coached = true, smooth = false;
     Effects fx;
     Tuning tune;
+    double sea = 0, thin = 0;  // how high the ground is; strength of the thin air, see airAt
 };
 
 static Flight fly(const Heli& h, const How& w) {
@@ -62,6 +63,7 @@ static Flight fly(const Heli& h, const How& w) {
         in.flying = p.active;
         in.engine = !out;
         in.fx = w.fx;
+        in.fx.air = airAt(pos.z + w.sea, w.thin);
         in.m = m;
         in.vel = vel;
         in.agl = pos.z;
@@ -77,7 +79,7 @@ static Flight fly(const Heli& h, const How& w) {
         if (eyes.size() > size_t(w.react * w.fps)) eyes.pop_front();
         const Seen& e = eyes.front();
         Sense s;
-        s.fx = w.fx;
+        s.fx = in.fx;
         s.m = m;
         s.vel = vel;
         s.height = pos.z + 1.2;
@@ -224,6 +226,22 @@ int main() {
     check(landed[0] >= 80, "of 135 failures on the keyboard, landed: W not held", landed[0]);
     check(landed[1] >= 75, "  W held, let go within 0.25 s", landed[1]);
     check(landed[2] >= 55, "  W held, let go within 0.45 s", landed[2]);
+    // Thin air changes a single landing by luck, so many are counted: over the sea, and where the ground is at 1000 m.
+    int in[3] = {};
+    for (int k = 0; k < 3; ++k)
+        for (const Heli& h : kHelis)
+            for (double v = 0.34; v < 0.62 && h.mass < 5000; v += 0.09)
+                for (double z = 200; z <= 320; z += 20) {
+                    How w;
+                    w.holdsW = false;
+                    w.v = v;
+                    w.z = z;
+                    w.sea = k == 2 ? 1000 : 0;
+                    w.thin = k > 0;
+                    in[k] += good(fly(h, w));
+                }
+    check(in[1] >= in[0] * 0.95, "thin air over the sea: landings, share of those without", in[1] / double(in[0]));
+    check(in[2] >= in[0] * 0.95, "  ground at 1000 m", in[2] / double(in[0]));
     {  // quiet when there is nothing to do
         autorot::Coach c;
         c.enter(kHelis[6]);
