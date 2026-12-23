@@ -1,5 +1,6 @@
 // Reads the gamepad through ViceHook: Xbox pads, and every other pad VODKA itself reads.
 #pragma once
+#include <iterator>
 #include "flight/gamepad.h"
 #include "game/vicehook.h"
 #include "game/window.h"
@@ -28,6 +29,30 @@ public:
         if (!there || GetForegroundWindow() != gameWindow()) now = {};  // you are in another program
     }
 
+    // LB opens the game's weapon wheel, in a helicopter too. Every frame that LB is ours, so it never sees the press.
+    void hideWheel() {
+        static constexpr struct {
+            const char* name;
+            bool wheel;  // false: only looked at, for the log
+        } kActions[] = {{"INPUT_OPEN_WHEEL_MENU", true},
+                        {"INPUT_WEAPON_WHEEL", true},
+                        {"INPUT_NEXT_WEAPON", false},
+                        {"INPUT_PREV_WEAPON", false},
+                        {"INPUT_VEH_FLY_SELECT_PREV_WEAPON", false},
+                        {"INPUT_VEH_OPEN_VEHICLE_MENU", false},
+                        {"INPUT_SCRIPT_LB", false}};
+        const bool down = (now.buttons & pad::LB) != 0;
+        if (down && nativeExists(IS_CONTROL_PRESSED))
+            for (size_t i = 0; i < std::size(kActions); ++i)
+                if (!(told_ >> i & 1) && yes(IS_CONTROL_PRESSED, 0, joaat(kActions[i].name))) {
+                    told_ |= 1u << i;
+                    log("gamepad: with LB the game has %s", kActions[i].name);
+                }
+        if (!nativeExists(DISABLE_CONTROL_ACTION)) return;
+        for (const auto& a : kActions)
+            if (a.wheel)
+                for (int pad = 0; pad < 3; ++pad) call<uint64_t>(DISABLE_CONTROL_ACTION, pad, joaat(a.name), 1);
+    }
     // Keeps the right stick from the game's camera for this frame. ViceHook can do that since 0.31.
     void holdRightStick() {
         if (hold_ && self_) hold_(self_, "AVIator", 0x80000);
@@ -38,6 +63,7 @@ private:
     static inline const char kSelf = 0;  // an address in this plugin
     Hold hold_ = nullptr;
     HMODULE self_ = nullptr;
+    uint32_t told_ = 0;
     using Read = BOOL (*)(pad::State*);
     Read read_ = nullptr;
 };

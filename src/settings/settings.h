@@ -181,7 +181,7 @@ constexpr Item kItems[] = {
      "Directly: every bit of stick and trigger counts, and both stick directions work together.",
      "Through the game: if the sticks do something wrong."},
     {PadPedals, "pad_pedals", "Pedals", Gamepad, Kind::Choice, 0, 1, 1, 0, "Shoulder buttons|Right stick",
-     "Shoulder buttons: LB turns the nose left, RB right.",
+     "Shoulder buttons: LB turns the nose left, RB right, and LB opens no weapon wheel.",
      "Right stick: as far as you push it. The camera may turn with it."},
     {Deadzone, "stick_deadzone", "Stick deadzone", Gamepad, Kind::Slider, 0, 0.5, 0.01, 0.08, "%",
      "How far the stick moves before anything happens.", "Raise it if the helicopter wanders by itself."},
@@ -450,6 +450,12 @@ inline Id padJob(const Config& c, uint16_t button) {
     for (Id job : kPadJobs)
         if (button && padButton(c, job) == button) return job;
     return kCount;
+}
+// AVIator's own keys don't say that you fly with the keyboard: a hand on the pad can reach over for one.
+inline bool isFunctionKey(const Config& c, int vk) {
+    for (Id k : {MenuKey, ToggleKey, HudKey, HoverKey, TestKey, PracticeKey, StartKey})
+        if (vk && c.n(k) == vk) return true;
+    return false;
 }
 // What to press for a function, on what you fly with: its key, or its buttons.
 inline std::string prompt(const Config& c, Id key, Id job) {

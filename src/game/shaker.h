@@ -7,17 +7,6 @@
 
 namespace game {
 
-constexpr uint32_t joaat(const char* s) {  // how the game turns a name into a number
-    uint32_t h = 0;
-    for (; *s; ++s) {
-        h += uint8_t(*s >= 'A' && *s <= 'Z' ? *s + 32 : *s);
-        h += h << 10;
-        h ^= h >> 6;
-    }
-    h += h << 3;
-    h ^= h >> 11;
-    return h + (h << 15);
-}
 static_assert(joaat("INPUT_VEH_FLY_THROTTLE_UP") == FLY_UP);
 
 class Shaker {

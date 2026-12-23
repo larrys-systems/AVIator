@@ -94,6 +94,7 @@ enum Native : uint64_t {
     SET_VEHICLE_FIXED = 0x562E51A9867EED7D,
     GET_CONTROL_NORMAL = 0xACD84A9C13C36472,
     DISABLE_CONTROL_ACTION = 0xF863094301664992,
+    IS_CONTROL_PRESSED = 0x6A8DA5B50C5DE432,
     GET_VEHICLE_ENGINE_HEALTH = 0xBC4DDF7E6F240053,
     SET_VEHICLE_ENGINE_HEALTH = 0x74B9AB107423A466,
     GET_VEHICLE_BODY_HEALTH = 0x81CC3E91BDEEC47A,
@@ -132,6 +133,17 @@ enum Native : uint64_t {
     GET_ENTITY_HEALTH = 0x158C3F087DC97878,       // a whole number
     SET_ENTITY_HEALTH = 0x742054EA53D89812,       // entity, int, entity, bool, bool
 };
+constexpr uint32_t joaat(const char* s) {  // how the game turns a name into a number
+    uint32_t h = 0;
+    for (; *s; ++s) {
+        h += uint8_t(*s >= 'A' && *s <= 'Z' ? *s + 32 : *s);
+        h += h << 10;
+        h ^= h >> 6;
+    }
+    h += h << 3;
+    h ^= h >> 11;
+    return h + (h << 15);
+}
 enum Control : uint32_t {  // joaat("INPUT_VEH_FLY_...")
     FLY_UP = 0x7232BAB3,
     FLY_DOWN = 0x084DFF95,

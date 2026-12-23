@@ -112,6 +112,8 @@ int main() {
     check(cfg::startPrompt(f) == "Page Up", "the prompt names the key", 0);
     f.padInUse = true;
     check(cfg::startPrompt(f) == "LB+RB+Up", "  or the buttons, if you fly with the pad", 0);
+    check(cfg::isFunctionKey(f, 0x23) && !cfg::isFunctionKey(f, 'W') && !cfg::isFunctionKey(f, 0),
+          "End is AVIator's key and leaves the pad in charge, W isn't", 0);
     menu::Menu m;
     m.show(true);
     for (int i = 0; i < cfg::Gamepad; ++i) m.key(0xC7, true, f);

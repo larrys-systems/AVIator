@@ -198,7 +198,7 @@ void Plugin::runMenu() {
     menuLast_ = now_;
     pad_.tick();
     for (KeyQueue::Press k; keys.pop(k);) {
-        if (k.down && !pad::isPadKey(k.vk)) inUse_.key();
+        if (k.down && !pad::isPadKey(k.vk) && !cfg::isFunctionKey(cfg_, k.vk)) inUse_.key();
         if (!pad::isPadKey(k.vk) || !pad_.there) key(k.vk, k.down);  // the pad's buttons: readPad has them
     }
     readPad();
@@ -256,6 +256,10 @@ void Plugin::readPad() {
     cfg_.padInUse = inUse_.pad;
     const uint16_t b = pad_.now.buttons, changed = b ^ padWas_;
     padWas_ = b;
+    // With the pedals on the right stick LB alone is the game's again, and opens its weapon wheel.
+    if (heli_ && inUse_.pad && cfg_.on(cfg::Enabled) &&
+        (!cfg_.on(cfg::PadPedals) || !cfg_.on(cfg::PadRead) || (b & pad::kBoth) == pad::kBoth))
+        pad_.hideWheel();
     const uint16_t pressed = combo_.tick(b, heli_ && !menu_.open);
     if (menu_.open) {
         for (const pad::Key& k : pad::kKeys)
