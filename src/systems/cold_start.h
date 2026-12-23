@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <string>
 #include "flight/flight.h"
+#include "systems/systems.h"
 
 class ColdStart {
 public:
@@ -24,8 +25,10 @@ public:
 
     bool on() const { return stage != Off; }
     bool power() const { return stage != Dark; }                   // the displays have some
-    bool lit() const { return stage == Off || stage >= LightUp; }  // the game's engine should run
-    bool ready() const { return ready_ > 0; }                      // just done
+    bool lit() const { return stage == Off || stage >= LightUp; }  // it burns fuel
+    // The game's engine has to be on for its rotor to turn at all, so that is from the moment the starter moves it.
+    bool turns() const { return lit() || (stage == Cranking && n1 > kMoves); }
+    bool ready() const { return ready_ > 0; }  // just done
 
     void begin(double turning = 0) {  // turning: how fast the rotor still is
         *this = ColdStart();
@@ -65,7 +68,7 @@ public:
         switch (stage) {
             case Dark: return "BATTERY";
             case Battery: return stopping_ ? "BATTERY OFF" : "STARTER";
-            case Cranking: return fuelNow() ? "FUEL" : "WAIT";
+            case Cranking: return fuelNow() ? "FUEL" : temp > kCool ? "COOLING" : "WAIT";
             case LightUp: return "LIGHT-UP";
             case Idle: return stopping_ ? "CUT THE FUEL" : "THROTTLE";
             case RunUp: return "WAIT FOR ROTOR";
@@ -85,8 +88,11 @@ public:
                 break;
             case Cranking:
                 if (fuelNow()) return key + " now";
-                std::snprintf(b, sizeof b, temp > kCool ? "Engine too hot, N1 %.0f %%" : "N1 %.0f %%, fuel at 15 %%",
-                              n1 * 100);
+                if (temp > kCool)
+                    std::snprintf(b, sizeof b, "%.0f °C, fuel below %.0f °C", sys::celsius(temp),
+                                  std::floor(sys::celsius(kCool) / 10) * 10);
+                else
+                    std::snprintf(b, sizeof b, "N1 %.0f %%, fuel at 15 %%", n1 * 100);
                 break;
             case LightUp: std::snprintf(b, sizeof b, "N1 %.0f %%, watch the TOT", n1 * 100); break;
             case RunUp: std::snprintf(b, sizeof b, "Rotor %.0f %%", rotor * 100); break;
@@ -98,6 +104,7 @@ public:
     bool good() const { return stage == Dark || stage == Battery || stage == Idle || fuelNow() || !on(); }  // your turn
 
 private:
+    static constexpr double kMoves = 0.09;  // the engine speed at which the rotor begins to move
     static constexpr double kCool = 0.3, kIdle = 0.62, kStarter = 25;  // the starter gives up after that, seconds
     double time_ = 0, ready_ = 0, peak_ = 0, away_ = 0;                // time_: in this stage
     bool hot_ = false, dry_ = false, stopping_ = false;
@@ -147,7 +154,7 @@ private:
             case Cranking:
                 go(n1, 0.24, 3);
                 go(temp, 0, 5);  // air through it cools it
-                turn(dt, n1 > 0.09 ? kCreep : 0);
+                turn(dt, n1 > kMoves ? kCreep : 0);
                 if (time_ > kStarter) return to(Battery, "the starter gives up");
                 break;
             case LightUp:

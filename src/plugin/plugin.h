@@ -120,7 +120,7 @@ private:
     bool runs_ = true;         // what the game's engine was last told
     bool keyDown_ = false;
     double turned_ = -1;  // the speed the real rotor was given last, -1 none
-    DWORD keySince_ = 0, nextEngine_ = 0, nextHint_ = 0;
+    DWORD keySince_ = 0, nextEngine_ = 0, nextHint_ = 0, nextTurn_ = 0;
 
     // ---- failures you test ----
     faults::TestKey testKeys_;

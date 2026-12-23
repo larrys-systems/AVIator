@@ -414,16 +414,22 @@ void Plugin::coldStart(fl::Sense& s, fl::V3 pos) {
         nextHint_ = now_;
     }
     if (in.hold) keyDown_ = false;
-    if (cold_.lit() != runs_ || (cold_.on() && (!runs_ || !s.engine) && due(now_, nextEngine_))) {
-        runs_ = cold_.lit();
-        nextEngine_ = now_ + (runs_ ? 2000 : 250);
+    const bool coasts = cold_.rotor > 0;  // switched off at once, the game would stop the blades dead
+    if (cold_.turns() != runs_ || (cold_.on() && (!runs_ || !s.engine) && due(now_, nextEngine_))) {
+        runs_ = cold_.turns();
+        nextEngine_ = now_ + (runs_ || coasts ? 2000 : 250);
         if (runs_)
             call<uint64_t>(SET_VEHICLE_ENGINE_ON, vehicle_, 1, 0, 0);
         else
-            call<uint64_t>(SET_VEHICLE_ENGINE_ON, vehicle_, 0, 1, 1);  // at once, and it doesn't start by itself
+            call<uint64_t>(SET_VEHICLE_ENGINE_ON, vehicle_, 0, coasts ? 0 : 1, 1);  // and it doesn't start by itself
     }
     if (!cold_.on()) return;
     if (!cold_.lit()) s.engine = false;
+    if ((cold_.rotor > 0 || real > 0) && due(now_, nextTurn_)) {
+        nextTurn_ = now_ + 1000;
+        log("cold start: rotor wanted %.1f %%, the game's %.1f %%, engine %s, %.0f C", turned_ * 100, real * 100,
+            runs_ ? "on" : "off", sys::celsius(cold_.temp));
+    }
     turned_ =
         real < 0 ? -1 : cold_.rotor;  // the blades you see follow the start; where they can't, the game turns them
     for (int part = 0; part < 2 && turned_ >= 0; ++part) game::turnRotor(tank_.image(), tank_.entity(), part, turned_);
@@ -543,7 +549,8 @@ void Plugin::runSystems(fl::Sense& s, fl::V3 pos) {
     countPassengers();
     in.passengers = passengers_;
     in.density = fl::airAt(pos.z, cfg_[cfg::ThinAir]);
-    if (cfg_.on(cfg::Birds) && s.rotor && !pilot_.gameRotorDead && (s.engine || s.inAir))  // it has to turn
+    if (cfg_.on(cfg::Birds) && s.rotor && !pilot_.gameRotorDead && (s.engine || s.inAir) &&
+        (!cold_.on() || cold_.rotor > 0.3))  // it has to turn
         in.bird =
             birds_.tick(call<Ent>(PLAYER_PED_ID), pos, s.m, heli_->radius, birds::hub(heli_->radius, rest_), now_);
     takeHits(s, pos, in.bird);

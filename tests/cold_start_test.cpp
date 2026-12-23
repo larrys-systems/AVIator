@@ -54,7 +54,8 @@ int main() {
         s.press();
         check(s.c.power() && !s.c.lit() && s.c.stage == S::Battery, "battery: the displays come on", s.c.stage);
         s.press();
-        check(s.until([&] { return s.c.cue() == "FUEL"; }), "the starter turns it up to 15 %", s.c.n1);
+        check(!s.c.turns(), "the starter has only just begun", s.c.n1);
+        check(s.until([&] { return s.c.cue() == "FUEL"; }) && s.c.turns(), "the starter turns it up to 15 %", s.c.n1);
         s.press();
         check(s.c.rotor > 0.003 && s.c.rotor < 0.05, "the blades have just begun to creep", s.c.rotor);
         s.until([] { return false; }, 3);
@@ -96,6 +97,7 @@ int main() {
         check(s.until([&] { return s.c.stage == S::Battery; }, 10), "fuel too early: a hot start, cut off", s.hottest);
         check(!s.c.lit() && s.hottest > 1, "the engine is off again", s.hottest);
         s.press();
+        check(s.c.cue() == "COOLING", "the display says that it has to cool", s.c.temp);
         check(s.c.stage == S::Cranking && s.until([&] { return s.c.cue() == "FUEL"; }, 20), "the starter cools it",
               s.c.temp);
         s.hottest = 0;
