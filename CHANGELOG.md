@@ -1,0 +1,81 @@
+# Changelog
+
+AVIator is not stable yet, so its versions start with 0. The ones up to 0.17.0 were first numbered 1.x, and up to 0.16.1 the mod was called RealHeli.
+
+## 0.17.1 (2026-12-23)
+
+- A helicopter that had run dry no longer affects the engine of the next one you get into.
+- The source is sorted into folders and `plugin.cpp` is split up. Nothing else changes in the game.
+
+## 0.17.0 (2026-12-23)
+
+- The mod is now called AVIator. The files are `AVIator.asi` and `AVIator/AVIator.ini`, and the section in the ini is `[AVIator]`.
+- The flight log is off by default.
+
+## 0.16.1 (2026-12-23)
+
+- Traffic advice never climbs into an aircraft above you over a roof, new orders cut in on old ones, quiet beside a standing helicopter
+
+## 0.16.0 (2026-12-23)
+
+- Two styles of the flight display to choose from: a glass cockpit like in a real helicopter, or like the game's own
+
+## 0.15.0 (2026-12-23)
+
+- A new flight display that looks like the game's own: panel on top of the vehicle card, round radar, bars with badges
+
+## 0.14.1 (2026-12-23)
+
+- Traffic advice turns round once you are on the other side of the aircraft, and is silent once it has passed
+
+## 0.14.0 (2026-12-23)
+
+- Autorotation helper: when to lower the collective, flare and pull, how far the glide reaches, and a key to practise it
+
+## 0.13.1 (2026-12-23)
+
+- The fuel gauge is the game's own tank
+
+## 0.13.0 (2026-12-23)
+
+- Fuel, engine heat, fire, weather, ice, birds and 15 failures to test; a missing tail can't be flown any more
+
+## 0.12.0 (2026-12-23)
+
+- A vortex ring that is dangerous like the real one; W won't save you, flying forward does
+
+## 0.11.1 (2026-12-23)
+
+- Engine health decides, no more engine failure on a sound helicopter
+
+## 0.10.3 (2026-12-23)
+
+- Engine health decides, no more engine failure on a sound helicopter
+
+## 0.11.0 (2026-12-23)
+
+- Test mode for a broken tail rotor or a missing tail; a missing tail flies differently
+
+## 0.10.2 (2026-12-23)
+
+- A dead rotor stays dead through a landing; noticed in climbs and when tilted too
+
+## 0.10.1 (2026-12-23)
+
+- A stopped or broken main rotor no longer flies on
+
+## 0.10.0 (2026-12-23)
+
+- In-game settings menu, physics presets, optional self-levelling
+
+## 0.9.0 (2026-12-23)
+
+- Traffic avoidance
+
+## 0.8.1 (2026-12-23)
+
+- Voice, landing guidance, auto hover, engine protection
+
+## 0.6.0 (2026-12-23)
+
+- Weight and inertia

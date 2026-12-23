@@ -1,0 +1,144 @@
+// The plugin itself: once a frame it reads the helicopter you fly, runs the flight model and writes the velocities back.
+#pragma once
+#include <windows.h>
+#include <atomic>
+#include <string>
+#include "audio/speaker.h"
+#include "display/menu.h"
+#include "flight/control.h"
+#include "flight/helis.h"
+#include "game/damage.h"
+#include "game/scanner.h"
+#include "game/sky.h"
+#include "game/tank.h"
+#include "game/vicehook.h"
+#include "plugin/cockpit.h"
+#include "plugin/screen.h"
+#include "settings/settings.h"
+#include "settings/store.h"
+#include "systems/engine_guard.h"
+#include "systems/failures.h"
+
+// Key presses from ViceHook's keyboard handler, which may run on another thread, to the plugin's frame.
+class KeyQueue {
+public:
+    struct Press {
+        int vk;
+        bool down;
+    };
+    void push(int vk, bool down) {
+        const uint32_t n = in_.load(std::memory_order_relaxed);
+        keys_[n % kSize] = {vk, down};
+        in_.store(n + 1, std::memory_order_release);
+    }
+    bool pop(Press& p) {
+        const uint32_t n = in_.load(std::memory_order_acquire);
+        if (n - out_ > kSize) out_ = n - kSize;  // too many at once: the oldest are lost
+        if (out_ == n) return false;
+        p = keys_[out_++ % kSize];
+        return true;
+    }
+
+private:
+    static constexpr uint32_t kSize = 32;
+    Press keys_[kSize] = {};
+    std::atomic<uint32_t> in_{0};
+    uint32_t out_ = 0;
+};
+
+class Plugin {
+public:
+    KeyQueue keys;
+    [[noreturn]] void run();
+
+private:
+    // ---- what it is made of ----
+    cfg::Config cfg_;
+    SettingsStore store_{cfg_};
+    fl::Pilot pilot_;
+    Failures failures_{GetTickCount64()};  // fuel, heat, weather and everything that can break
+    game::Scanner scanner_;
+    game::Damage damage_;
+    game::Sky sky_;
+    GameTank tank_;
+    EngineGuard guard_;
+    Speaker speaker_{cfg_};
+    Cockpit cockpit_{cfg_, pilot_, failures_, scanner_, speaker_};
+    Screen screen_{cfg_};
+    menu::Menu menu_;
+
+    // ---- this frame ----
+    DWORD now_ = 0;
+    struct Pressed {
+        bool toggle = false, hud = false, hover = false, test = false, practice = false;
+    } pressed_;
+
+    // ---- the helicopter you fly ----
+    game::Ent vehicle_;                // what you drive, whatever it is
+    const fl::Heli* heli_ = nullptr;   // null: not a helicopter we know
+    double rest_ = 1.5;                // the origin's height when it stands on its skids
+    bool wasActive_ = false;           // our physics had it last frame
+    int frozen_ = 0;                   // frames to keep our hands off
+    int lastTimer_ = 0, skipped_ = 0;  // the game's clock, and frames we weren't called for
+    game::Ent left_;                   // the last one: its rotor may still be turning
+    DWORD leftAt_ = 0;
+    struct Parked {  // what was left in the tanks of the last few
+        game::Ent vehicle;
+        double fuel = 1;
+    } parked_[8];
+    int parkedNext_ = 0;
+    bool welcomed_ = false;
+
+    // ---- failures you test ----
+    faults::TestKey testKeys_;
+    int testing_ = 0;
+    bool practising_ = false;
+    double down_ = 0;  // seconds on the ground after a practice
+    bool ranDry_ = false, saidNoFill_ = false;
+    DWORD nextStart_ = 0;
+
+    // ---- the menu ----
+    DWORD menuLast_ = 0, blockUntil_ = 0;
+    bool menuHover_ = false, menuWas_ = false;  // menuHover_: it hovers only because the menu is open
+
+    // ---- for the log ----
+    bool hovering_ = false;
+    int contacts_ = 0, upsets_ = 0;
+    fl::Frame toldFrame_ = fl::Frame::World;
+    fl::V3 noseWas_;
+    double turn_ = 0;  // degrees a second round the compass
+    float engineLost_ = 0;
+    DWORD nextIni_ = 0, nextLog_ = 0, nextJolt_ = 0, nextLost_ = 0;
+
+    bool canGuard_ = false, canBlock_ = false;
+
+    void init();
+    void frame();
+
+    void applySettings();
+    void menuDid(const menu::Did& d);
+    void runMenu();
+    void switches();
+
+    game::Ent drivenVehicle() const;
+    void changeVehicle(game::Ent vehicle);
+    void leave();
+    void enter();
+
+    bool sense(fl::Sense& s);
+    void testFailures(const fl::Sense& s);
+    void runSystems(fl::Sense& s, fl::V3 pos);
+    void followTank(const fl::Sense& s, double tank);
+    void autoHover();
+    bool fly(const fl::Sense& s);  // true: our physics had it this frame
+    void guardEngine(const fl::Sense& s);
+
+    void logHover(const fl::Sense& s);
+    void logFlight(const fl::Sense& s, bool active);
+    void logDebug(const fl::Sense& s);
+    double groundClearance(const fl::Sense& s) const { return s.height - rest_; }
+    void stopPractice() {
+        practising_ = false;
+        cfg_.v[cfg::TestFail] = 0;
+    }
+};

@@ -1,0 +1,27 @@
+name: Bug report
+description: Something doesn't work or flies wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations: {required: true}
+  - type: input
+    id: version
+    attributes: {label: AVIator version, description: Shown at the top of the F1 menu}
+    validations: {required: true}
+  - type: input
+    id: builds
+    attributes: {label: Game build and ViceHook version, description: Both are in the first lines of ViceHook.log}
+    validations: {required: true}
+  - type: input
+    id: heli
+    attributes: {label: Helicopter and preset}
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: The [AVIator] lines from ViceHook.log, with the flight log switched on. Remove folder paths that contain your name.
+      render: text

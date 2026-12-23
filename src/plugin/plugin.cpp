@@ -1,0 +1,504 @@
+#include "plugin/plugin.h"
+#include <algorithm>
+#include <cmath>
+#include "version.h"
+
+using namespace game;
+
+namespace {
+
+bool readAxes(Ent e, fl::M3& m) {  // from points 100 m along each axis: no rotation order or unit to get wrong
+    const auto point = [&](Vec offset) { return v3(call<Vec>(GET_OFFSET_IN_WORLD, e, offset)); };
+    const fl::V3 o = point({});
+    const fl::V3 f = (point({0, 100, 0, 0}) - o) * 0.01, u = (point({0, 0, 100, 0}) - o) * 0.01;
+    if (!fl::finite(f) || !fl::finite(u) || std::fabs(fl::len(f) - 1) > 0.05 || std::fabs(fl::len(u) - 1) > 0.05)
+        return false;
+    m.f = f * (1 / fl::len(f));
+    m.r = fl::cross(m.f, u);
+    m.r = m.r * (1 / fl::len(m.r));
+    m.u = fl::cross(m.r, m.f);
+    return true;
+}
+double control(uint32_t c, double deadzone) {
+    const float raw = call<float>(GET_CONTROL_NORMAL, 0, c);
+    const double v = std::isfinite(raw) ? fl::clamp(raw, -1, 1) : 0, a = std::fabs(v);
+    return a <= deadzone ? 0 : (v < 0 ? -1 : 1) * (a - deadzone) / (1 - deadzone);
+}
+double heading(fl::V3 nose) {  // degrees, clockwise from north
+    return std::fmod(std::atan2(nose.x, nose.y) / fl::kDeg + 360, 360);
+}
+
+}  // namespace
+
+void Plugin::run() {
+    init();
+    for (;;) {
+        frame();
+        screen_.draw(menu_, heli_ != nullptr, pilot_.holding);  // last, so it's on top
+        scriptWait(0);
+    }
+}
+
+void Plugin::init() {
+    store_.load(true);
+    applySettings();
+    static constexpr uint64_t kNeeded[] = {
+        PLAYER_PED_ID,  IS_PED_IN_ANY_VEHICLE, GET_VEHICLE_PED_IS_USING, GET_PED_IN_VEHICLE_SEAT,    GET_ENTITY_MODEL,
+        GET_FRAME_TIME, GET_OFFSET_IN_WORLD,   GET_ENTITY_SPEED_VECTOR,  HEIGHT_ABOVE_GROUND,        IS_ENTITY_IN_AIR,
+        HAS_COLLIDED,   GET_CONTROL_NORMAL,    SET_ENTITY_VELOCITY,      SET_ENTITY_ANGULAR_VELOCITY};
+    for (uint64_t native : kNeeded) {
+        if (nativeExists(native)) continue;
+        log("this game build has no native 0x%016llX: switched off", (unsigned long long)native);
+        showNotification("AVIator: this game version isn't supported");
+        for (;;) scriptWait(60000);
+    }
+    log("%s ready, %d helicopters", kVersion, int(std::size(fl::kHelis)));
+
+    scanner_.init();
+    speaker_.load(SettingsStore::folder() + L"sounds\\");
+    tank_.init(getGameVersion(), getGameBase());
+    cockpit_.init();
+    canBlock_ = nativeExists(DISABLE_CONTROL_ACTION);
+    canGuard_ = canBlock_ && nativeExists(GET_VEHICLE_ENGINE_HEALTH) && nativeExists(SET_VEHICLE_ENGINE_HEALTH);
+    if (!canGuard_) log("the engine can't be protected on the ground in this game version");
+    toldFrame_ = pilot_.frame;
+    menuLast_ = GetTickCount();
+}
+
+void Plugin::frame() {
+    now_ = GetTickCount();
+    pressed_ = {};
+    if (due(now_, nextIni_)) {
+        nextIni_ = now_ + 1000;
+        if (!store_.pending() && store_.load(false)) applySettings();
+    }
+    runMenu();
+    switches();
+    if (const Ent v = drivenVehicle(); !(v == vehicle_)) changeVehicle(v);
+    if (!heli_) return;
+
+    // Held in place by something else (noclip, a cutscene): leave it alone, and start fresh afterwards.
+    if (yes(IS_ENTITY_FROZEN, vehicle_)) frozen_ = 15;
+    if (frozen_ > 0 || yes(IS_ENTITY_DEAD, vehicle_)) {
+        if (frozen_ > 0) --frozen_;
+        pilot_.release();
+        wasActive_ = false;
+        cockpit_.heldInPlace();
+        speaker_.horn(false);
+        return;
+    }
+
+    fl::Sense s;
+    if (!sense(s)) return;
+    const fl::V3 pos = v3(call<Vec>(GET_OFFSET_IN_WORLD, vehicle_, Vec{}));
+    if (!s.inAir && fl::len(s.vel) < 0.3 && s.height > 0.2 && s.height < 5) rest_ = s.height;
+    if (cfg_.on(cfg::Radar))
+        scanner_.tick(vehicle_, pos, s.vel, rest_, s.dt);
+    else
+        scanner_.off();
+    testFailures(s);
+    runSystems(s, pos);
+    autoHover();
+    const bool active = fly(s);
+    // If it isn't fixed after all, the dead rotor is felt again.
+    if (damage_.report(vehicle_, pilot_.gameRotorDead, now_)) {
+        pilot_.gameRotorDead = false;
+        failures_.director.repairAll();
+    }
+    if (pilot_.gameRotorDead || !s.rotor) s.engine = false;  // for the display and the voice
+    guardEngine(s);
+    logHover(s);
+    screen_.draw(cockpit_.tick(s, pos, rest_), scanner_.radar);
+    logFlight(s, active);
+}
+
+// ---- settings and keys ----
+
+void Plugin::applySettings() {  // from the table to where it's used, except what is looked up there directly
+    using namespace cfg;
+    const Config& c = cfg_;
+    pilot_.lever = c.on(Collective);
+    pilot_.leverRate = c[LeverSpeed];
+    fl::Tuning& t = pilot_.tune;
+    t.assist = c[Assist];
+    t.level = c[Level];
+    t.agility = c[Agility];
+    t.weight = c[Weight];
+    t.power = c[Power];
+    t.drag = c[Drag];
+    t.cyclic = c[Cyclic];
+    t.pedals = c[Pedals];
+    t.turbulence = c[Turbulence];
+    t.vortexRing = c[Vortex];
+    t.groundEffect = c[GroundEffect];
+    failures_.engine.fuel = c.on(Fuel);
+    failures_.engine.burn = c[FuelBurn];
+    failures_.engine.heat = c.on(Heat);
+    failures_.randomness = c.n(RandomFail);
+    failures_.weather.wind = c[Wind];
+    failures_.weather.rain = c.on(Rain);
+    failures_.weather.birds = c.on(Birds);
+    faults::Director& d = failures_.director;  // what is switched off can't fail by itself
+    d.allow(sys::FuelLeak, c.on(Fuel));
+    d.allow(sys::Overheat, c.on(Heat));
+    d.allow(sys::RadarOut, c.on(Radar));
+    d.allow(sys::Displays, c.n(Hud) > 0);
+}
+
+void Plugin::menuDid(const menu::Did& d) {
+    if (d.changed) {
+        applySettings();
+        store_.saveSoon();
+    }
+    if (d.save) store_.savePreset();
+    if (d.sample) speaker_.sample(d.sample);
+    if (d.closed && store_.pending()) store_.save();
+}
+
+// While the menu is open the keyboard is its own.
+void Plugin::runMenu() {
+    const double dt = std::min(0.1, (now_ - menuLast_) * 0.001);
+    menuLast_ = now_;
+    for (KeyQueue::Press k; keys.pop(k);) {
+        const bool menuKey = k.vk == cfg_.n(cfg::MenuKey);
+        if (menu_.open) {
+            if (k.down && !menu_.listening && (menuKey || k.vk == VK_F4)) {  // F4: Kerosene's menu takes over
+                menu_.show(false);
+                if (store_.pending()) store_.save();
+            } else
+                menuDid(menu_.key(k.vk, k.down, cfg_));
+        } else if (k.down) {
+            if (menuKey)
+                menu_.show(true);
+            else if (k.vk == cfg_.n(cfg::ToggleKey))
+                pressed_.toggle = true;
+            else if (k.vk == cfg_.n(cfg::HudKey))
+                pressed_.hud = true;
+            else if (k.vk == cfg_.n(cfg::HoverKey))
+                pressed_.hover = true;
+            else if (k.vk == cfg_.n(cfg::TestKey))
+                pressed_.test = true;
+            else if (k.vk == cfg_.n(cfg::PracticeKey))
+                pressed_.practice = true;
+        }
+    }
+    menuDid(menu_.tick(dt, cfg_));
+    if (menu_.open) blockUntil_ = now_ + 250;                // and a moment longer, so the game doesn't see the
+    if (int(blockUntil_ - now_) > 0) blockGameInput(1 | 2);  // key that closed it. Keyboard; the pad's d-pad, A, B
+    store_.tick(now_);
+}
+
+// The keys that work without flying.
+void Plugin::switches() {
+    if (pressed_.toggle) {
+        store_.setUnsaved(cfg::Enabled, !cfg_.on(cfg::Enabled));  // for now: the key isn't saved, the menu is
+        applySettings();
+        pilot_.release();
+        showNotification(cfg_.on(cfg::Enabled) ? "AVIator on" : "AVIator off: standard helicopter physics");
+    }
+    if (pressed_.hud && heli_) {  // both panels, left only, off
+        const int panels = cfg_.n(cfg::Hud);
+        cfg_.v[cfg::Hud] = panels == 2 ? 1 : panels == 1 ? 0 : 2;
+        applySettings();
+        store_.saveSoon();
+    }
+}
+
+// ---- getting in and out ----
+
+Ent Plugin::drivenVehicle() const {
+    const Ent ped = call<Ent>(PLAYER_PED_ID);
+    if (!ped.ok() || !yes(IS_PED_IN_ANY_VEHICLE, ped, 0, 0, 0)) return {};
+    const Ent v = call<Ent>(GET_VEHICLE_PED_IS_USING, ped, 0);
+    return v.ok() && call<Ent>(GET_PED_IN_VEHICLE_SEAT, v, -1) == ped ? v : Ent{};
+}
+
+void Plugin::changeVehicle(Ent vehicle) {
+    if (heli_) leave();
+    if (practising_) stopPractice();
+    vehicle_ = vehicle;
+    heli_ = nullptr;
+    wasActive_ = false;
+    pilot_.release();
+    if (!vehicle.ok()) return;
+    const uint64_t key = call<uint64_t>(GET_ENTITY_MODEL, vehicle);
+    for (const fl::Heli& h : fl::kHelis)
+        if (h.key == key) heli_ = &h;
+    if (heli_) enter();
+}
+
+void Plugin::leave() {
+    left_ = vehicle_;
+    leftAt_ = now_;
+    speaker_.hush();
+    Parked* place = nullptr;
+    for (Parked& p : parked_)
+        if (p.vehicle == vehicle_) place = &p;
+    if (!place) place = &parked_[parkedNext_++ % std::size(parked_)];
+    *place = {vehicle_, failures_.fuel()};
+}
+
+void Plugin::enter() {
+    const bool same = vehicle_ == left_;
+    pilot_.enter(*heli_);
+    scanner_.reset();
+    rest_ = 1.5;
+    tank_.reset();
+    guard_.reset();
+    ranDry_ = false;
+    engineLost_ = 0;
+    cockpit_.enter(*heli_, vehicle_, same && now_ - leftAt_ <= 8000);
+    damage_.enter(vehicle_);
+    if (!same) {
+        double fuel = 1;
+        for (const Parked& p : parked_)
+            if (p.vehicle == vehicle_) fuel = p.fuel;
+        failures_.enter(*heli_, fuel);
+    }
+    if (!welcomed_) {
+        welcomed_ = true;
+        showNotification(("AVIator: " + cfg::keyName(cfg_.n(cfg::MenuKey)) + " opens the settings").c_str());
+    }
+    log("flying: %s", heli_->name);
+}
+
+// ---- one frame of flight ----
+
+// What the game says about the helicopter. False: nothing to fly this frame.
+bool Plugin::sense(fl::Sense& s) {
+    s.dt = call<float>(GET_FRAME_TIME);
+    if (!(s.dt > 0.0005)) return false;  // paused
+    // Scripts miss a frame now and then; the helicopter doesn't. The game's clock says how long it really was.
+    const int timer = call<int>(GET_GAME_TIMER), gone = timer - lastTimer_;
+    lastTimer_ = timer;
+    if (pilot_.active && gone * 0.001 > s.dt * 1.6 && gone < 250) {
+        s.dt = gone * 0.001;
+        ++skipped_;
+    }
+    bool sane = readAxes(vehicle_, s.m);
+    if (sane) {
+        s.vel = v3(call<Vec>(GET_ENTITY_SPEED_VECTOR, vehicle_, 0));
+        s.height = call<float>(HEIGHT_ABOVE_GROUND, vehicle_, 0);
+        s.inAir = yes(IS_ENTITY_IN_AIR, vehicle_);
+        s.collided = yes(HAS_COLLIDED, vehicle_);
+        sane = fl::finite(s.vel) && std::isfinite(s.height);
+    }
+    if (!sane) {
+        pilot_.release();
+        return false;
+    }
+    const double dead = cfg_[cfg::Deadzone];
+    const auto sign = [&](cfg::Id inverted) { return cfg_.on(inverted) ? -1 : 1; };
+    s.up = control(FLY_UP, dead);
+    s.down = control(FLY_DOWN, dead);
+    s.pitch = control(FLY_PITCH, dead) * sign(cfg::InvertPitch);  // stick forward reads -1: nose down
+    s.roll = control(FLY_ROLL, dead) * sign(cfg::InvertRoll);
+    const double left = control(FLY_YAW_L, dead), right = control(FLY_YAW_R, dead);
+    s.yaw = (left - right) * sign(cfg::InvertYaw);
+    damage_.read(vehicle_);
+    s.engine = damage_.drive;
+    s.tailRotor = damage_.tail;
+    s.boom = damage_.boom;
+    s.rotor = damage_.rotor;
+    s.engineHealth = damage_.engineHealth(vehicle_);
+    return true;
+}
+
+// The failures you ask for. Our physics act them out; the game doesn't know, so the helicopter still looks whole.
+void Plugin::testFailures(const fl::Sense& s) {
+    const bool enabled = cfg_.on(cfg::Enabled);
+    if (pressed_.test && enabled)
+        cfg_.v[cfg::TestFail] = testKeys_.press(cfg_.n(cfg::TestFail));
+    else if (pressed_.test)
+        showNotification("AVIator: testing a failure needs the AVIator physics");
+
+    // Practice: an engine failure that is repaired once you are down and have your score.
+    if (pressed_.practice) {
+        if (practising_)
+            stopPractice();
+        else if (!enabled || !pilot_.active || groundClearance(s) < 80)
+            showNotification(
+                "AVIator: to practise an engine failure, fly at least 80 m above the ground with the AVIator physics "
+                "on");
+        else {
+            practising_ = true;
+            down_ = 0;
+            cfg_.v[cfg::TestFail] = sys::EngineOut;
+        }
+    }
+    if (practising_ && cfg_.n(cfg::TestFail) != sys::EngineOut)
+        practising_ = false;  // changed by the other key or in the menu
+    if (practising_) {
+        if (pilot_.active)
+            down_ = 0;
+        else if (!s.inAir && fl::len(s.vel) < 0.5 && (down_ += s.dt) > 2)
+            stopPractice();
+    }
+
+    // It waits while the menu is open, because your keys don't reach the helicopter then.
+    const int test = menu_.open || !enabled ? 0 : cfg_.n(cfg::TestFail);
+    if (test == testing_) return;
+    testing_ = test;
+    log("test: %s at %.1f m, %.0f m/s", test ? sys::kFaultNames[test] : "off, everything is repaired", s.height,
+        fl::len(s.vel));
+    if (!menu_.open)
+        showNotification(test ? (std::string("AVIator test: ") + sys::kFaultNames[test]).c_str()
+                              : "AVIator test over: everything is repaired");
+}
+
+// Fuel, heat, weather and failures: what they make of the helicopter this frame.
+void Plugin::runSystems(fl::Sense& s, fl::V3 pos) {
+    sky_.read(now_);
+    if (!cfg_.on(cfg::Enabled)) return failures_.off();
+    Failures::In in;
+    in.pos = pos;
+    in.agl = std::max(0.0, std::min(s.height, scanner_.below >= 0 ? scanner_.below : 1e9) - rest_);
+    in.flying = pilot_.active;
+    in.menu = menu_.open;
+    in.picked = testing_;
+    in.gameWind = sky_.wind;
+    in.rain = sky_.rain;
+    in.snow = sky_.snow;
+    in.hour = sky_.hour;
+    in.tank = tank_.read(pos, heli_->key, now_);
+    if (cfg_.gameTank != (in.tank >= 0)) {
+        cfg_.gameTank = in.tank >= 0;
+        if (cfg_.gameTank)
+            log("fuel: the game's own tank, %.1f of %.0f", in.tank * tank_.holds, tank_.holds);
+        else
+            log("fuel: the game's tank can't be read, ours is worked out");
+    }
+    failures_.tick(s, in, pilot_.model.out, scanner_.radar);
+    while (const char* n = failures_.director.news()) {
+        log("failure: %s at %.1f m, %.0f m/s", n, s.height, fl::len(s.vel));
+        if (!std::strcmp(n, "Repaired")) showNotification("AVIator: repaired");
+    }
+    followTank(s, in.tank);
+    // The game's engine still runs when ours has stopped: it must not lift off with it.
+    if (failures_.engineStopped && !pilot_.active && !s.inAir && canBlock_) {
+        call<uint64_t>(DISABLE_CONTROL_ACTION, 0, FLY_UP, 1);
+        s.up = 0;
+    }
+}
+
+void Plugin::followTank(const fl::Sense& s, double tank) {
+    if (failures_.fill >= 0 && !tank_.write(failures_.fill) && !saidNoFill_) {
+        saidNoFill_ = true;
+        log("fuel: the game's tank can't be filled");
+    }
+    // It ran dry and has fuel again: the game doesn't start the engine by itself.
+    if (tank == 0) ranDry_ = true;
+    if (!ranDry_ || tank <= 0.05) return;
+    if (yes(IS_VEHICLE_DRIVEABLE, vehicle_, 0, 0)) {
+        ranDry_ = false;
+        log("fuel: the engine runs again, tank %.0f %%", tank * 100);
+    } else if (due(now_, nextStart_) && s.engineHealth > 0.3 && nativeExists(SET_VEHICLE_ENGINE_ON)) {
+        nextStart_ = now_ + 2000;
+        call<uint64_t>(SET_VEHICLE_ENGINE_ON, vehicle_, 1, 0, 0);
+    }
+}
+
+void Plugin::autoHover() {
+    const bool enabled = cfg_.on(cfg::Enabled);
+    if (pressed_.hover && enabled) {
+        if (pilot_.active) pilot_.hold(!pilot_.holding);
+        if (!pilot_.active || (!pilot_.holding && !pilot_.canHold()))
+            showNotification("AVIator: auto hover needs a healthy helicopter in the air, out of the vortex ring");
+    }
+    // While the menu has the keyboard, it hovers. An auto hover you had on yourself stays on afterwards.
+    if (menu_.open && cfg_.on(cfg::MenuHover) && enabled && pilot_.active && !pilot_.holding && pilot_.canHold()) {
+        pilot_.hold(true);
+        menuHover_ = pilot_.holding;
+    } else if (menuHover_ && (!menu_.open || !pilot_.holding)) {
+        if (pilot_.holding) pilot_.hold(false);
+        menuHover_ = false;
+    }
+}
+
+bool Plugin::fly(const fl::Sense& s) {
+    if (!cfg_.on(cfg::Enabled) || pilot_.frame == fl::Frame::Broken) return false;
+    const fl::Command c = pilot_.tick(s);
+    if (!c.active) return false;
+    call<uint64_t>(SET_ENTITY_VELOCITY, vehicle_, vec(c.vel));
+    call<uint64_t>(SET_ENTITY_ANGULAR_VELOCITY, vehicle_, vec(c.ang));
+    return true;
+}
+
+void Plugin::guardEngine(const fl::Sense& s) {  // after our own use of the key
+    if (!canGuard_ || !cfg_.on(cfg::Enabled) || !cfg_.on(cfg::ProtectEngine)) return;
+    const float health = call<float>(GET_VEHICLE_ENGINE_HEALTH, vehicle_);
+    const EngineGuard::Do e = guard_.tick(pilot_.active, s.inAir, fl::len(s.vel), s.down, health);
+    if (e.block) call<uint64_t>(DISABLE_CONTROL_ACTION, 0, FLY_DOWN, 1);  // holds for this frame
+    if (e.heal >= 0) call<uint64_t>(SET_VEHICLE_ENGINE_HEALTH, vehicle_, e.heal);
+    engineLost_ += e.lost;
+    if (engineLost_ > 0.02f && due(now_, nextLost_)) {
+        nextLost_ = now_ + 500;
+        log("engine lost %.3f health%s (S %.2f, %s, h %.1f, drives %d)", engineLost_, e.heal >= 0 ? ", put back" : "",
+            s.down, s.inAir ? "in the air" : "on the ground", s.height, s.engine);
+        engineLost_ = 0;
+    }
+}
+
+// ---- the log ----
+
+void Plugin::logHover(const fl::Sense& s) {
+    if (pilot_.holding != hovering_) {
+        hovering_ = pilot_.holding;
+        log("auto hover %s at %.1f m, %.0f m/s", hovering_ ? "on" : "off", s.height, fl::len(s.vel));
+        if ((hovering_ || pilot_.active) && !menu_.open && !menuWas_)
+            speaker_.say({hovering_ ? "auto_hover" : "hover_off", 1});
+    }
+    menuWas_ = menu_.open;
+}
+
+void Plugin::logFlight(const fl::Sense& s, bool active) {
+    if (active != wasActive_) {
+        wasActive_ = active;
+        if (active)
+            log("airborne at %.1f m: our physics", s.height);
+        else
+            log("on the ground (%.1f m): the game's physics", s.height);
+    }
+    if (pilot_.contacts != contacts_ || pilot_.upsets != upsets_) {
+        contacts_ = pilot_.contacts;
+        upsets_ = pilot_.upsets;
+        if (due(now_, nextJolt_)) {
+            nextJolt_ = now_ + 500;
+            log("jolt: touches %d (last %.2f m/s, flag %d), turned by the game %d, frames missed %d, h %.1f, dt %.3f",
+                contacts_, pilot_.lastJolt, s.collided, upsets_, skipped_, s.height, s.dt);
+        }
+    }
+    if (pilot_.frame != toldFrame_) {
+        toldFrame_ = pilot_.frame;
+        log("angular velocity setter: %s", toldFrame_ == fl::Frame::World  ? "world axes"
+                                           : toldFrame_ == fl::Frame::Body ? "body axes"
+                                                                           : "has no effect");
+        if (toldFrame_ == fl::Frame::Broken) {
+            showNotification("AVIator: the game ignores the rotation, switched off");
+            pilot_.release();
+        }
+    }
+    logDebug(s);
+}
+
+void Plugin::logDebug(const fl::Sense& s) {
+    const fl::V3 was = noseWas_, is = s.m.f;
+    noseWas_ = is;
+    const double turned = std::atan2(was.y * is.x - was.x * is.y, was.x * is.x + was.y * is.y) / fl::kDeg / s.dt;
+    if (std::isfinite(turned)) turn_ += (turned - turn_) * std::min(1.0, s.dt / 0.15);
+    if (!cfg_.on(cfg::DebugLog) || !due(now_, nextLog_)) return;
+    nextLog_ = now_ + 500;
+    const fl::Readout& r = pilot_.model.out;
+    log("air %d hit %d h %.1f v %.1f %.1f %.1f | in up %.2f dn %.2f p %.2f r %.2f y %.2f | col %.2f trq %.2f rpm %.2f "
+        "g %.2f vrs %.2f stock %.1f up %.2f | dt %.4f off %.3f missed %d",
+        s.inAir, s.collided, s.height, s.vel.x, s.vel.y, s.vel.z, s.up, s.down, s.pitch, s.roll, s.yaw,
+        pilot_.collective, r.torque, r.rpm, r.thrustG, r.vrs, pilot_.stockLift, s.m.u.z, s.dt, pilot_.attitudeError,
+        skipped_);
+    const sys::Status& y = failures_.status;
+    const fl::Effects& x = s.fx;
+    log("sys hdg %.0f turn %.0f tilt %.0f | fuel %.2f (%.0f min) temp %.2f | power %.2f drive %.2f lift %.2f drag %.2f "
+        "load %.2f shake %.2f heavy %.2f%s | wind %.1f %.1f %.1f rain %.2f ice %.2f",
+        heading(s.m.f), turn_, std::acos(fl::clamp(s.m.u.z, -1, 1)) / fl::kDeg, y.fuel, y.fuelMinutes, y.temp, x.power,
+        x.drive, x.lift, x.drag, x.load, x.shake, x.heavy, x.pedalsStuck ? " pedals stuck" : "", x.wind.x, x.wind.y,
+        x.wind.z, y.rain, y.ice);
+}

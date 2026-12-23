@@ -1,0 +1,13 @@
+# Build output
+/dist/
+*.asi
+*.exe
+*.o
+# Pictures of the flight display from the tools
+*.raw
+ops.txt
+# Python, logs, editors
+__pycache__/
+*.log
+.vs/
+.vscode/
