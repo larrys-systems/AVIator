@@ -94,7 +94,7 @@ public:
         S_ = std::min(H, W * 0.75);
         const std::vector<int> list = rows(tab);
         const double w = 0.74, x = -w / 2, line = 0.0365, top = -0.335, first = top + 0.128,
-                     foot = first + 13 * line + 0.012, h = foot + 0.112 - top;
+                     foot = first + 14 * line + 0.012, h = foot + 0.112 - top;
         rect(x, top, w, h, 0x17151CEB);
         rect(x, top, w, 0.003, hud::kMint);
         text("AVIator", x + 0.024, top + 0.036, 0.030, hud::kInk, 0);

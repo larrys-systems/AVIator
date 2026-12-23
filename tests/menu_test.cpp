@@ -23,6 +23,7 @@ static void apply(const cfg::Config& c, Pilot& p) {  // as Plugin::applySettings
     t.drag = c[cfg::Drag];
     t.turbulence = c[cfg::Turbulence];
     t.vortexRing = c[cfg::Vortex];
+    t.tailSpin = c[cfg::TailSpin];
     t.groundEffect = c[cfg::GroundEffect];
 }
 // How wide a text is, in times its size: the overlay's font, Segoe UI Semibold, measured. ' ' to '~', then the arrows
@@ -104,7 +105,7 @@ int main() {
         m.show(true);
         for (int t = 0; t < cfg::kTabs; ++t) {
             const size_t n = Menu::rows(m.tab).size();
-            check(n > 0 && n <= 13, "  rows on a page", double(n));
+            check(n > 0 && n <= 14, "  rows on a page", double(n));
             for (size_t i = 0; i < n; ++i) {
                 seen.insert(m.at().id);
                 tap(down);

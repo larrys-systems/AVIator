@@ -262,7 +262,8 @@ public:
              bool busy, bool anew = false) {
         if (anew) next_[int(a)] = 0;
         if (a == hud::Alert::Lower || a == hud::Alert::Climb || a == hud::Alert::Descend || a == hud::Alert::Traffic)
-            a = hud::Alert::None;  // traffic.h and autorot.h speak for themselves
+            a = hud::Alert::None;                             // traffic.h and autorot.h speak for themselves
+        if (a == hud::Alert::TailSpin) a = hud::Alert::None;  // only shown
         t_ += dt;
         sinceCue_ += dt;
         quiet_ = busy ? 0 : quiet_ + dt;

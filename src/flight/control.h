@@ -210,7 +210,9 @@ public:
         c.pitch = stick_.x;
         c.roll = stick_.y;
         c.yaw = stick_.z;
-        const double lift = clamp(s.up, 0, 1) - clamp(s.down, 0, 1);
+        double lift = clamp(s.up, 0, 1) - clamp(s.down, 0, 1);
+        if (holding && lift > 0)  // auto hover climbs slower rather than let the tail rotor go
+            lift *= 1 - 0.8 * clamp((model.out.slip - 0.2) / 0.3, 0, 1);
         if (lever && !holding)
             collective = clamp(collective + lift * leverRate * dt, 0, 1);
         else
@@ -375,6 +377,10 @@ private:
             turnTrim_ = clamp(turnTrim_ + out.z * 0.8 * dt, -0.8, 0.8);
             out.z = clamp(out.z + turnTrim_, -1, 1);
         }
+        if (headed_ && model.out.slip > 0)  // the tail rotor lets go: pedal at once, before the nose has gone anywhere
+            out.z = clamp(out.z + model.out.slip * tune.tailSpin * model.out.torque * h_.power /
+                                      (h_.yawRate * kDeg * tune.pedals),
+                          -1, 1);
         return out;
     }
 

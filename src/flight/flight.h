@@ -82,6 +82,7 @@ struct Tuning {
     double cyclic = 1.0, pedals = 1.0;
     double turbulence = 0.3;
     double vortexRing = 1.0;  // 0 off .. 1 like the real thing .. 2 worse
+    double tailSpin = 1.0;    // 0 off .. 1 like real .. 2 worse: the tail rotor losing its grip, see Model::loseTail
     double level = 0;         // 0 keeps its tilt .. 1 levels itself when the stick is let go (arcade)
     double agility = 1.0;     // how fast the body answers the stick
     double weight = 1.0;  // 0 nimble .. 1 the real mass .. 2 a loaded truck: inertia, g limit, speed lost in hard turns
@@ -133,6 +134,7 @@ struct Controls {
 struct Readout {
     double thrustG = 1, torque = 1, rpm = 1, vrs = 0 /* 0..1, how far the vortex ring has built up */, airspeed = 0,
            over = 0;
+    double slip = 0;  // 0..1, how far the tail rotor has lost its grip
     double tail = 1;  // the tail rotor's push, as the torque it balances: 1 a hover, like Effects::stuckAt
     double margin =
         2;  // power there is / power the blades ask for. Under 1 something has to give: lift, then rotor speed
@@ -149,7 +151,7 @@ public:
         rates = bodyRates;
         rpm_ = 1;
         strain_ = 1;
-        ring_ = 0;
+        ring_ = slip_ = 0;
         disc_ = {bodyRates.x, bodyRates.y, 0};
         gust_ = {};
         out = {};
@@ -194,7 +196,7 @@ private:
     static constexpr double kTip = 210, kLift = 5.7, kCd0 = 0.011, kPitchRange = 0.22;
     Heli h_{};
     double area_ = 1, sigma_ = 0.05, lamHover_ = 0.04, thetaHover_ = 0.14, lamI_ = 0.04, powerHover_ = 1, rpm_ = 1,
-           strain_ = 1, ring_ = 0;
+           strain_ = 1, ring_ = 0, slip_ = 0;
     V3 gust_, disc_;             // disc_: where the tilt of the rotor disc is driving the body, x and y
     V3 wobble_, sloppy_, fall_;  // damage: the part of rates that isn't the stick's, trembling or falling over; the
                                  // stick wandering without hydraulics; toppling without a tail (world)
@@ -215,6 +217,25 @@ private:
         const double load = std::max(0.0, loading - 0.10), cd = kCd0 * std::min(15.0, 1 + 1000 * load * load);
         return thrust * (1.15 * vi + vc) +
                kRho * density * area_ * tip * tip * tip * sigma_ * cd / 8 * (1 + 4.65 * mu * mu);
+    }
+
+    // Loss of tail rotor effectiveness. The rotor turns left seen from above, so power turns the nose right and the tail
+    // rotor holds it. Slow, at high power, with the air coming from the left it works in its own wash or in the main
+    // rotor's, and lets go within a second or two; air from behind pushes the tail round as well. Once the nose swings
+    // round by itself the turn keeps it going from any side. Left pedal, less power or more speed end it. Returns what
+    // that adds to the turn, rad/s2. bite: how strong, 0 off. A steep bank is a turn being flown, not this.
+    double loseTail(const Controls& c, V3 air, double flow, double torque, double bite, double dt) {
+        const double from = std::atan2(air.x, air.y) / kDeg,  // where the air comes from: 0 ahead, -90 left
+            left = clamp((-from - 40) / 15, 0, 1) * clamp((from + 165) / 15, 0, 1),
+                     behind = 0.4 * clamp((std::fabs(from) - 130) / 20, 0, 1),
+                     swing = clamp((-rates.z - 0.5) / 0.5, 0, 1) * clamp((slip_ - 0.25) / 0.2, 0, 1);
+        const double feeds = bite <= 0 || !c.engine || !c.rotor
+                                 ? 0
+                                 : std::max({left, behind, swing}) * clamp((torque - 1.10 + 0.1 * swing) / 0.15, 0, 1) *
+                                       clamp((flow - 6 + 3 * swing) / 2.5, 0, 1) * clamp((16 - flow) / 3, 0, 1);
+        slip_ += clamp(feeds - slip_, -dt / 0.8, dt / 1.6);
+        out.slip = slip_;
+        return -1.5 * slip_ * bite * torque;
     }
 
     void sub(const Controls& c, const M3& m, double height, const Tuning& t, double dt) {
@@ -402,6 +423,8 @@ private:
                             : tailRotor ? (1 + (torque - 1) * clamp(t.assist, 0, 1)) * (c.engine ? help : 0)
                                         : 0;  // stuck: more torque than that turns the nose right, less turns it left
         yaw += damp * turn.z;
+        yaw += loseTail(c, air, flow, torque,
+                        tailRotor && !stuck ? help * t.tailSpin * clamp((m.u.z - 0.7) / 0.15, 0, 1) : 0, dt);
         yaw -= (c.boom ? 0.9 : 1.6) * (torque - held);  // torque reaction, less what the pedals are trimmed for
         if (c.boom)
             yaw -= 0.0022 * air.x * std::fabs(speed);  // the fin turns the nose into the airflow: with speed it flies
