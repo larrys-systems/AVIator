@@ -1,4 +1,4 @@
-# make_sounds.py <raw folder> <out folder>: trims, band-limits and evens out the spoken clips, and makes the chimes and rotor tones.
+# make_sounds.py <raw folder> <out folder> [folder of switch recordings]: trims, band-limits and evens out the spoken clips, and makes the chimes and rotor tones.
 import pathlib
 import sys
 import wave
@@ -96,62 +96,42 @@ chime("chime_height.wav", HEIGHT, [213, 242, 284], 0.161)  # notes: as heard in 
 tone("rotor_horn.wav", 600, 460, 0.22, 0.18, 2)
 tone("rotor_high.wav", 1400, 1470, 0.07, 0.05, 4)
 
-
-# The controls of the start panel. A click is a very short burst of noise that shakes the switch (high, gone at once) and the
-# panel it sits in (low, a little longer). Every part has its own seed, so the files always come out the same.
+# The controls of the start panel: single clicks cut out of real switches. Recordings by Joseph Sardin and DavidGreck from
+# bigsoundbank.com, public domain (CC0), numbers as there; as <third folder>/<number>.wav, mono, 44100 Hz (ffmpeg -ac 1 -ar 44100).
 CLICK = 44100
 
 
-def hit(x, at, loud, body, snap, thud, seed, hard=1.0):  # at: s. body: Hz of the panel, snap: Hz of the switch
-    rng = np.random.default_rng(seed)
-    t = np.arange(int(0.16 * CLICK)) / CLICK
-    y = 0.9 * hard * rng.standard_normal(len(t)) * np.exp(-t / 0.0011)  # the contact itself
-    for i, k in enumerate((1, 1.62, 2.41, 3.37)):  # no whole ratios, or it rings like a bell
-        y += 0.9 * hard / (i + 1) ** 0.7 * np.sin(2 * np.pi * snap * k * t + i) * np.exp(-t / (0.006 / k**0.5))
-    for i, k in enumerate((1, 1.71, 2.66)):
-        y += 0.36 * thud / (i + 1) * np.sin(2 * np.pi * body * k * t) * np.exp(-t / (0.016 / k))
-    y *= np.clip(t / 0.0002, 0, 1) * np.clip((0.16 - t) / 0.02, 0, 1)
-    i = int(at * CLICK)
-    x[i : i + len(y)] += loud * y[: len(x) - i]
+def click(
+    name, *cuts
+):  # when to play it (s), recording, where the click starts in it (s), speed: below 1 is heavier, loudness
+    x = np.zeros(int((cuts[-1][0] + 0.2) * CLICK))
+    for at, number, start, speed, loud in cuts:
+        with wave.open(str(pathlib.Path(sys.argv[3]) / f"{number}.wav")) as w:
+            a = np.frombuffer(w.readframes(w.getnframes()), "<i2") / 32768
+        n = int(0.15 * CLICK)
+        y = np.interp((start - 0.004) * CLICK + np.arange(n) * speed, np.arange(len(a)), a)
+        y *= np.clip(np.arange(n) / 90, 0, 1) * np.clip((n - np.arange(n)) / (0.06 * CLICK), 0, 1)
+        i = int(at * CLICK)
+        x[i : i + n] += loud * y / np.abs(y).max()
+    if not (out / name).exists():
+        loudest = np.sqrt(np.convolve(x * x, np.ones(882) / 882, "same").max())  # all equally loud over 20 ms
+        save(name, 0.95 * np.tanh(x / loudest * 0.15), CLICK)  # only the tips of the quietest ones get rounded
 
 
-def click(name, *hits, length=0.3, loud=0.9):
-    if (out / name).exists():
-        return
-    x = np.zeros(int(length * CLICK))
-    for i, h in enumerate(hits):
-        hit(x, *h[:5], seed=100 + i, hard=h[5] if len(h) > 5 else 1.0)
-    x = np.tanh(1.5 * x / np.abs(x).max())
-    save(name, x / np.abs(x).max() * loud, CLICK)
-
-
-# at, loudness, panel Hz, switch Hz, thud: the spring gives a little first, then the handle snaps over
-click(
-    "sw_battery_on.wav", (0, 0.22, 260, 2600, 0.3), (0.016, 1, 210, 2100, 0.9), (0.085, 0.7, 95, 900, 1.6, 0.35)
-)  # a relay
-click("sw_battery_off.wav", (0, 0.2, 240, 2300, 0.3), (0.014, 0.9, 185, 1750, 0.9), (0.05, 0.45, 85, 700, 1.5, 0.3))
-click(
-    "sw_starter_on.wav",
-    (0, 0.22, 280, 2900, 0.3),
-    (0.014, 1, 230, 2400, 0.8),
-    (0.06, 1, 75, 800, 2.0, 0.4),
-    (0.083, 0.35, 80, 1100, 1.0, 0.4),
-)
-click("sw_starter_off.wav", (0, 0.8, 110, 1300, 1.2, 0.5), (0.02, 0.25, 130, 1500, 0.5, 0.4), loud=0.6)  # lets go by itself
-click(
-    "sw_fuel_on.wav", (0, 0.35, 170, 1500, 0.8), (0.055, 1, 130, 1250, 1.5), (0.071, 0.35, 150, 1700, 0.5)
-)  # out of its latch, over
-click("sw_fuel_off.wav", (0, 0.3, 160, 1400, 0.8), (0.04, 1, 115, 1050, 1.7), (0.058, 0.3, 140, 1500, 0.5))
-UP, DOWN = [0, 0.05, 0.095, 0.135, 0.17], [0, 0.04, 0.085, 0.135, 0.19]  # notches of the throttle, then its stop
-click(
-    "sw_throttle_on.wav",
-    *[(t, 0.4 + 0.05 * i, 240 + 12 * i, 2200 + 120 * i, 0.35) for i, t in enumerate(UP)],
-    (0.215, 1, 150, 1500, 1.4),
-    length=0.42,
-)
-click(
-    "sw_throttle_off.wav",
-    *[(t, 0.6 - 0.05 * i, 290 - 12 * i, 2700 - 120 * i, 0.35) for i, t in enumerate(DOWN)],
-    (0.24, 0.9, 125, 1200, 1.4),
-    length=0.44,
-)
+if len(sys.argv) > 3:
+    # 0540 an old switch, 0026 a wall switch, 1092 a circuit breaker, 0321 small clicks
+    click("sw_battery_on.wav", (0, "0540", 6.251, 0.92, 1))
+    click("sw_battery_off.wav", (0, "0540", 1.691, 0.92, 1))
+    click("sw_starter_on.wav", (0, "0026", 0.256, 0.9, 1))
+    click("sw_starter_off.wav", (0, "0026", 1.863, 0.9, 1))
+    click("sw_fuel_on.wav", (0, "1092", 0.302, 0.75, 1))
+    click("sw_fuel_off.wav", (0, "1092", 2.431, 0.75, 1))
+    small = [0.262, 0.782, 1.256, 1.752, 2.341]
+    click(
+        "sw_throttle_on.wav", *[(0.05 * i, "0321", t, 0.9, 0.45) for i, t in enumerate(small)], (0.26, "1092", 4.051, 0.9, 1)
+    )
+    click(
+        "sw_throttle_off.wav",
+        *[(0.05 * i, "0321", t, 0.8, 0.45) for i, t in enumerate(small[::-1])],
+        (0.26, "1092", 6.974, 0.8, 1),
+    )

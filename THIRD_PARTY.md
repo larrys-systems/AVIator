@@ -26,3 +26,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+
+## Switch sounds
+
+The clicks of the start panel (`sounds/sw_*.wav`) are cut from recordings by Joseph Sardin (0026, 0540, 1092) and DavidGreck (0321) on [BigSoundBank](https://bigsoundbank.com), released into the public domain (CC0).
