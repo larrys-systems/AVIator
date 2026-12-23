@@ -29,6 +29,7 @@ struct Game {
     double dt, t = 0, worst = 0;
     int picked = 0;
     bool finite = true;
+    int passengers = 0;
     double gameWind = 3, rain = 0, tank = -1, gameBurn = 0;  // tank: the game's own, -1 none; gameBurn: a second
 
     std::set<int> alerts;
@@ -71,6 +72,7 @@ struct Game {
         in.gameWind = gameWind;
         in.rain = rain;
         in.tank = tank;
+        in.passengers = passengers;
         in.burning = f.wantsFire;
         f.tick(s, in, p.model.out, radar);
         if (tank >= 0) {
@@ -274,6 +276,56 @@ int main() {
         for (int i = 0; i < 60 * fps; ++i) g.fly(30, 0);
         check(g.tank > 0.2 && g.s.engine && g.d.sys.fuel < 0, "game tank: fuel switched off, it never runs dry" + at,
               g.tank);
+    }
+
+    // People on board: each weighs the same, a full cabin still flies, and nobody getting in or out makes it jump.
+    check(Cabin::count(4, 3) == 3 && Cabin::count(3, 3) == 3, "cabin: the pilot isn't a passenger", Cabin::count(4, 3));
+    check(Cabin::count(-1, 5) == 0 && Cabin::count(9999, 5) == 0 && Cabin::count(0, 5) == 0 && Cabin::count(5, 0) == 0,
+          "cabin: nonsense from the game counts as nobody", 0);
+    constexpr int kCabin[] = {3, 10, 3, 3, 1, 7, 6, 8, 8};  // more than the game's seats rather than fewer
+    static_assert(std::size(kCabin) == std::size(kHelis));
+    for (size_t k = 0; k < std::size(kHelis); ++k) {
+        const Heli& h = kHelis[k];
+        const std::string who = std::string("cabin: ") + h.name + ", ";
+        const auto aboard = [](Game& g, int people) {  // until they all count
+            g.passengers = people;
+            g.at(100, 0);
+            for (int i = 0; i < 45 * 18; ++i) g.step(0, 0, 0, 0, 0);
+        };
+        const auto climb = [&](int people) {
+            Game g(h, 45);
+            aboard(g, people);
+            for (int i = 0; i < 45 * 8; ++i) g.step(0, 0, 0, 1, 0);
+            return g.vel.z;
+        };
+        const double alone = climb(0), one = climb(1), full = climb(kCabin[k]);
+        check(full > 2 && full <= one && one < alone, who + "climbs with a full one, m/s", full);
+        check(alone - one < 1.5 * (alone - full) / kCabin[k], who + "the first costs no more than their share",
+              alone - one);
+
+        Game g(h, 45);
+        aboard(g, kCabin[k]);
+        const double z0 = g.pos.z;
+        check(g.s.fx.load > 1 + kCabin[k] * 90 / h.mass - 0.01, who + "full: load", g.s.fx.load);
+        g.p.hold(true);
+        for (int i = 0; i < 45 * 120; ++i) g.step(0, 0, 0, 0, 0);
+        check(g.p.holding && std::fabs(g.pos.z - z0) < 1 && std::hypot(g.vel.x, g.vel.y) < 0.5,
+              who + "full: auto hover for two minutes, height off by, m", g.pos.z - z0);
+        check(g.alerts.size() == 1 && g.d.sys.powerLost == 0, who + "full: no warning, temperature", g.d.sys.temp);
+        g.p.hold(false);
+        double most = 0, was = g.vel.z;
+        for (const int people : {0, kCabin[k]}) {
+            g.passengers = people;
+            const double z = g.pos.z;
+            for (int i = 0; i < 45 * 18; ++i) {
+                g.step(0, 0, 0, 0, 0);
+                most = std::max(most, std::fabs(g.vel.z - was));
+                was = g.vel.z;
+            }
+            check(std::fabs(g.pos.z - z) < 1.5, who + (people ? "all back in" : "all out") + " at once: height, m",
+                  g.pos.z - z);
+        }
+        check(most < 0.1, who + "no jolt from it, m/s in a frame", most);
     }
 
     // Switched off, all of it does nothing at all; and with the physics off nothing is left over.
