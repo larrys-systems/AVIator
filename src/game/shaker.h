@@ -40,7 +40,7 @@ public:
     }
     // Once a frame, 0..1 and more.
     void tick(double camera, double pad, DWORD now) {
-        shakeCamera(camera, now);
+        shakeCamera(camera * kCamera, now);
         shakePad(pad, now);
     }
     void stop() {
@@ -51,6 +51,7 @@ public:
     }
 
 private:
+    static constexpr double kCamera = 0.2;  // at the game's full strength nothing can be read any more
     // The names GTA V had. Which of them this game knows is found out by asking whether the camera shakes afterwards.
     static constexpr const char* kNames[] = {"ROAD_VIBRATION_SHAKE", "VIBRATE_SHAKE", "SKY_DIVING_SHAKE", "HAND_SHAKE"};
     bool camera_ = false, pad_ = false, ours_ = false, known_ = false, buzzing_ = false, toldPad_ = false;
@@ -59,9 +60,9 @@ private:
 
     void shakeCamera(double v, DWORD now) {
         if (!camera_ || rounds_ >= 2) return;
-        if (v > 0.01) still_ = now;
+        if (v > 0.004) still_ = now;
         if (!ours_) {
-            if (v <= 0.01 || !due(now, nextTry_)) return;
+            if (v <= 0.004 || !due(now, nextTry_)) return;
             nextTry_ = now + 500;
             if (yes(IS_GAMEPLAY_CAM_SHAKING)) return;  // the game's own, an explosion: not ours to change
             call<uint64_t>(SHAKE_GAMEPLAY_CAM, joaat(kNames[name_]), float(v));
