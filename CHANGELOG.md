@@ -6,6 +6,7 @@ AVIator is not stable yet, so its versions start with 0. The ones up to 0.17.0 w
 
 - Lost rotors and tails are real: in the failures "Tail rotor broken" and "Whole tail missing" the part comes off the helicopter and flies away. Ending the test puts it back.
 - New failure to test: "Main rotor breaks off". A damaged blade that tears the rotor off does the same.
+- The engine temperature (TOT) is shown in °C like in real helicopters, no longer in percent: yellow over 741 °C, red over 791 °C.
 
 ## 0.18.0 (2026-12-23)
 

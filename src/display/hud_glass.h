@@ -691,8 +691,8 @@ private:
     void engine(const Data& d) {
         const sys::Status& e = d.sys;
         const double y = 233;
-        const auto dial = [&](Img face, double x, const char* name, double v, double top, uint32_t c,
-                              bool known = true) {
+        const auto dial = [&](Img face, double x, const char* name, double v, double top, uint32_t c, bool known = true,
+                              const char* unit = "%.0f %%", double times = 100) {
             image(face, x, y);
             text(name, x, y + 19, 9.5, gGrey);
             if (known) {
@@ -701,13 +701,17 @@ private:
             }
             image(Hub, x, y);
             plate(x - 23, y + 28, 46, 17, gBlack, c == gGreen ? gLine : c, 1);
-            text(known ? num("%.0f %%", v * 100) : "--", x, y + 36.5, 13, known ? c : gGrey);
+            text(known ? num(unit, v * times) : "--", x, y + 36.5, 13, known ? c : gGrey);
         };
         const bool ours = d.flying || d.standing;
         const double torque = d.flying ? d.torque : d.rpm * 0.18;
         dial(DialRotor, 38, "NR", d.rpm, 1.15, rotor(d));
         dial(DialTorque, 112, "TRQ", torque, 1.15, torque > 1.02 ? gRed : torque > 0.92 ? gYellow : gGreen, ours);
-        dial(DialTemp, 186, "TOT", e.temp, 1.3, e.temp > 1 ? gRed : e.temp > 0.9 ? gYellow : gGreen, e.temp >= 0);
+        dial(DialTemp, 186, "TOT", sys::celsius(e.temp), 1000,
+             e.temp > 1     ? gRed
+             : e.temp > 0.9 ? gYellow
+                            : gGreen,
+             e.temp >= 0, "%.0f °C", 1);
         // fuel lies on a strip with its colours, a pointer above; beside it the load
         const double fy = 300, x = 40, w = 96;
         text("FUEL", 6, fy + 1, 10.5, gGrey, 0);

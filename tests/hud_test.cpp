@@ -732,9 +732,9 @@ int main() {
         check(colour(0.5, 0.3, "50 %") == Glass::gGreen && colour(0.15, 0.3, "15 %") == Glass::gYellow &&
                   colour(0.07, 0.3, "7 %") == Glass::gRed,
               "fuel: green, yellow under 20 %, red under 8 %", 1);
-        check(colour(0.5, 0.8, "80 %") == Glass::gGreen && colour(0.5, 0.95, "95 %") == Glass::gYellow &&
-                  colour(0.5, 1.1, "110 %") == Glass::gRed,
-              "temperature: yellow over 90 %, red over the red line", 1);
+        check(colour(0.5, 0.8, "691 °C") == Glass::gGreen && colour(0.5, 0.95, "766 °C") == Glass::gYellow &&
+                  colour(0.5, 1.1, "841 °C") == Glass::gRed && colour(0.5, 0, "15 °C") == Glass::gGreen,
+              "temperature in degrees Celsius: yellow over 741, red over the red line at 791", 1);
     }
     {  // the pictures: there in every size, and drawn as large as they are
         std::string dir = __FILE__;
