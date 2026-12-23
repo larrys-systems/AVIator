@@ -1,4 +1,4 @@
-// The overhead panel for starting and stopping the engine by hand (systems/cold_start.h): four controls that move, a
+// The overhead panel for starting and stopping the engine by hand (systems/cold_start.h): four controls that move (rendered by tools/render_switches.py), a
 // lamp above each, and below them the key to press now or what to wait for. Switches need no electricity, so it is
 // there while the displays are still dark. Part of the flight display: hud_glass.h draws it.
 #pragma once
@@ -25,7 +25,7 @@ inline Data::Start startOf(const ColdStart& c, const std::string& key) {
 
 class StartPanel : public Canvas {
 public:
-    static constexpr double kWide = 480, kHigh = 178;  // pixels of a window 1080 high, at size 100 %
+    static constexpr double kWide = 480, kHigh = 214;  // pixels of a window 1080 high, at size 100 %
 
 protected:
     // x, y: the middle of its upper edge, in pixels of the window. k: how solid its plate is
@@ -35,28 +35,31 @@ protected:
         cx = x;
         cy = y;
         const bool lit = std::fmod(std::max(d.time, 0.0), 0.9) < 0.6;
-        plate(-hw, 0, kWide, kHigh, fade(0x1D2024FF, k), 0x4A4F56FF, 1.5);
-        for (const double sx : {-hw + 7, hw - 7})
-            for (const double sy : {7.0, kHigh - 7}) disc(sx, sy, 2.4, 0x59616AFF);
-        text(s.stopping ? "ENGINE SHUTDOWN" : "ENGINE START", left, 14, 11.5, kSteel, 0);
-        if (s.next >= 0) text((s.stopping ? "HOLD: BACK TO FULL" : "HOLD: AUTOMATIC"), right, 14, 10.5, kSteel, 2);
+        image(StartPlate, 0, kHigh / 2, k);
+        text(s.stopping ? "ENGINE SHUTDOWN" : "ENGINE START", left + 8, 14, 11.5, kSteel, 0);
+        if (s.next >= 0) text((s.stopping ? "HOLD: BACK TO FULL" : "HOLD: AUTOMATIC"), right - 8, 14, 10.5, kSteel, 2);
         static const char* const names[] = {"BATTERY", "STARTER", "FUEL", "THROTTLE"};
+        static constexpr Img looks[][2] = {
+            {ToggleOff, ToggleOn}, {ToggleOff, ToggleOn}, {GuardOff, GuardOn}, {KnobIdle, KnobFly}};
         for (int i = 0; i < 4; ++i) {
-            const double m = -hw + 60 + 120 * i;
+            const double m = -hw + 62 + 118.6 * i;
             const bool now = s.next == i, on = s.at[i];
-            if (now) plate(m - 55, 25, 110, 92, lit ? 0x3A2C0CFF : 0x26231CFF, lit ? kAmber : 0x7A5A20FF, 2);
+            if (now) plate(m - 55, 25, 110, 127, lit ? 0xFFB83D22 : 0xFFB83D0C, lit ? kAmber : 0x8A6424FF, 2);
             // the lamp: amber and flashing when it is your turn, green while it is on
-            const uint32_t c = now ? kAmber : on ? kGo : 0x59616AFF;
             const bool glows = now ? lit : on;
-            plate(m - 46, 31, 92, 21, !glows ? 0x0C0D0FFF : now ? 0x5A3F06FF : 0x0B3D1EFF, glows ? c : 0x3A3D42FF, 1.3);
-            text(names[i], m, 41.5, 12, glows ? c : kSteel);
-            if (i == 3)
-                knob(m, 85, on);
-            else
-                toggle(m, 84, on, i == 2);
+            image(!glows ? LampOff : now ? LampAmber : LampGreen, m, 42);
+            text(names[i], m, 42, 12, !glows ? kSteel : now ? 0x2A1800FF : 0xEFFFF4FF);
+            image(looks[i][on], m, 104);
+            const uint32_t is = kWhite, isNot = 0x7C848CFF;
+            if (i == 3) {
+                text("FLY", m + 36, 75, 11, on ? is : isNot);
+                text("IDLE", m - 37, 134, 11, on ? isNot : is);
+            } else {
+                text("ON", m + 36, 80, 11, on ? is : isNot);
+                text("OFF", m + 37, 128, 11, on ? isNot : is);
+            }
         }
-        rect(left, 122, right - left, 1, 0x4A4F56FF);
-        const double line1 = s.why.empty() ? 149 : 142;
+        const double line1 = s.why.empty() ? 185 : 177;
         if (s.next >= 0) {  // your turn: the key as a key cap, and what it does
             const std::string key = upper(s.key);
             const double w = std::max(34.0, 20 + 11.5 * double(key.size()));
@@ -74,7 +77,7 @@ protected:
             } else
                 text(s.note, right, line1, 13, kSteel, 2);
         }
-        if (!s.why.empty()) text(s.why, left, 167, 12, 0xFF8A66FF, 0);
+        if (!s.why.empty()) text(s.why, left + 8, 201, 12, 0xFF8A66FF, 0);
     }
 
 private:
@@ -84,44 +87,6 @@ private:
         for (char& c : s)
             if (c >= 'a' && c <= 'z') c = char(c - 32);
         return s;
-    }
-    void disc(double x, double y, double r, uint32_t c) {  // a slice for every pixel of height
-        const double a = X(x), m = Y(y), q = r * S;
-        for (double v = std::floor(m - q); v < m + q; ++v) {
-            const double t = std::max(v, m - q), e = std::min(v + 1, m + q), h = (t + e) / 2 - m,
-                         w = std::sqrt(std::max(0.0, q * q - h * h));
-            px(a - w, t, a + w, e, c);
-        }
-    }
-    void labels(double x, double y, const char* up, const char* down, bool on) {
-        text(up, x, y - 18, 11, on ? kWhite : 0x59616AFF, 0);
-        text(down, x, y + 18, 11, on ? 0x59616AFF : kWhite, 0);
-    }
-    void toggle(double x, double y, bool on, bool red) {  // a bat handle in its nut, up is on
-        const double dir = on ? -1 : 1, tip = y + dir * 21;
-        x -= 14;
-        disc(x, y, 13, 0x0A0B0DFF);
-        disc(x, y, 11.5, 0x6A727BFF);
-        disc(x, y, 7.5, 0x0A0B0DFF);
-        const uint32_t c = red ? 0xE0483AFF : 0xD5DADFFF;
-        const double a = std::min(y, tip), b = std::max(y, tip);
-        fill({{x - (on ? 6.0 : 3.5), a},
-              {x + (on ? 6.0 : 3.5), a},
-              {x + (on ? 3.5 : 6.0), b},
-              {x - (on ? 3.5 : 6.0), b}},
-             c);
-        disc(x, tip, 6, c);
-        disc(x, tip, 3, red ? 0xFF8A7CFF : 0xFFFFFFFF);
-        labels(x + 21, y, "ON", "OFF", on);
-    }
-    void knob(double x, double y, bool on) {  // turned to FLY or IDLE
-        x -= 14;
-        disc(x, y, 20, 0x0A0B0DFF);
-        disc(x, y, 18.5, 0x4A5159FF);
-        disc(x, y, 14, 0x2B2F34FF);
-        const double a = (on ? 45 : 135) * kDeg, s = std::sin(a), c = -std::cos(a);
-        line(x - 8 * s, y - 8 * c, x + 17 * s, y + 17 * c, kWhite, 3.5);
-        labels(x + 24, y, "FLY", "IDLE", on);
     }
 };
 }  // namespace hud

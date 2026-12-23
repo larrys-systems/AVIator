@@ -44,7 +44,7 @@ void Screen::paint(const hud::Op& o, int size) {
     const int id = picture(o.img, size);
     if (id >= 0) return drawImage(id, o.x, o.y, o.w, o.h, alpha / 255.0f);
     // The picture is missing: a plain rectangle where something has to be behind the text.
-    if (o.img == hud::BezelLeft || o.img == hud::BezelRight)
+    if (o.img == hud::BezelLeft || o.img == hud::BezelRight || o.img == hud::StartPlate)
         drawRect(o.x, o.y, o.w, o.h, withAlpha(hud::kCoal, alpha * 2 / 3));
 }
 
