@@ -8,6 +8,7 @@ AVIator is not stable yet, so its versions start with 0. The ones up to 0.17.0 w
 - New failure to test: "Main rotor breaks off". A damaged blade that tears the rotor off does the same.
 - Battle damage: gunfire and explosions that hit the helicopter can break its systems (`battle_damage`).
 - Passengers have a weight, 90 kg each: a full cabin climbs more slowly and answers later
+- Engine failures are easier to survive with the simple W and S: S lowers the collective all the way, and with both released it gives way by itself while the rotor is slow
 
 ## 0.18.0 (2026-12-23)
 
