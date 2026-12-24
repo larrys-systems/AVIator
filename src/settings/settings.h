@@ -478,7 +478,10 @@ static_assert(inOrder(), "kItems must follow Id");
 // ---- presets: only what decides how it flies. Sensitivity, inversion and keys are yours and stay ----
 constexpr Id kPhysics[] = {Enabled, Collective, LeverSpeed, Assist, Level,    Agility,     Weight,
                            Power,   Drag,       Turbulence, Vortex, TailSpin, GroundEffect};
-constexpr int kPhysicsCount = int(std::size(kPhysics)), kBuiltIn = 6, kMine = 6, kCustom = 7;
+constexpr int kPhysicsCount = int(std::size(kPhysics)), kBuiltIn = 6, kRealLife = 5, kMine = 6, kCustom = 7;
+// Real life switches these on as well. They aren't part of what a preset is: with the view changed in flight, it is
+// still Real life.
+constexpr Id kRealLifeToo[] = {FirstPerson, ManualStart};
 struct PresetInfo {
     double v[kPhysicsCount];
     const char *help, *help2;
@@ -501,13 +504,15 @@ constexpr PresetInfo kPresets[kBuiltIn] = {
      "Like Combat, but {up} and {down} move a real power lever.",
      "The nose swings when you change power."},
     {{1, 1, 0.6, 0.15, 0.00, 0.80, 1.25, 1.00, 1.0, 1.0, 1.0, 1.0, 1.0},
-     "Almost no help: power, speed and wind all push it around,",
-     "and you hold it steady yourself. Hard to fly on a keyboard."},
+     "Almost no help: power, speed and wind push it around. Hard on a keyboard.",
+     "Also switches on first person and the cold start."},
 };
 
 struct Config {
     double v[kCount], mine[kPhysicsCount];
     bool hasMine = false;
+    bool realLife = false;                        // picked, and kRealLifeToo switched on for it
+    double before[std::size(kRealLifeToo)] = {};  // what those were until then
     bool gameTank =
         false;  // not a setting: the game's own fuel tank can be read, so how fast it empties isn't ours to say
     bool padInUse = false;  // not a setting either: you fly with the gamepad, so prompts name its buttons
@@ -545,6 +550,16 @@ struct Config {
         return hasMine && same(mine) ? kMine : kCustom;
     }
     void usePreset(int p) {
+        const bool was = realLife || preset() == kRealLife;
+        realLife = p == kRealLife;
+        for (size_t i = 0; i < std::size(kRealLifeToo); ++i) {
+            double& x = v[kRealLifeToo[i]];
+            if (realLife && !was) {
+                before[i] = x;
+                x = 1;
+            } else if (was && !realLife && x > 0.5)  // what you switched off yourself stays off
+                x = before[i];
+        }
         if (p == 0) {  // the rest waits for when it's on again
             v[Enabled] = 0;
             return;

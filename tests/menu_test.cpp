@@ -141,6 +141,32 @@ int main() {
         c.set(cfg::Cyclic, 2);
         tap(right);
         check(c[cfg::Cyclic] == 2, "presets leave the stick sensitivity alone", c[cfg::Cyclic]);
+        {  // Real life brings first person and the cold start along
+            cfg::Config r;
+            const auto both = [&] { return r.n(cfg::FirstPerson) * 10 + r.n(cfg::ManualStart); };
+            check(both() == 0, "first person and cold start are off by default", both());
+            r.usePreset(4);
+            check(both() == 0, "  and with Realistic", both());
+            r.usePreset(cfg::kRealLife);
+            check(both() == 11 && r.preset() == cfg::kRealLife, "Real life switches both on", both());
+            r.v[cfg::FirstPerson] = 0;
+            check(r.preset() == cfg::kRealLife, "  it is still Real life with the view from outside", r.preset());
+            r.v[cfg::FirstPerson] = 1;
+            r.usePreset(0);
+            check(both() == 0, "  passing it by leaves neither on", both());
+            r.v[cfg::FirstPerson] = 1;
+            r.usePreset(cfg::kRealLife);
+            r.usePreset(3);
+            check(both() == 10, "  what was on before stays on", both());
+            r.usePreset(cfg::kRealLife);
+            r.v[cfg::FirstPerson] = 0;
+            r.usePreset(3);
+            check(both() == 0, "  what you switched off stays off", both());
+            r.usePreset(cfg::kRealLife);
+            r.set(cfg::Weight, 1);
+            r.usePreset(3);
+            check(both() == 0, "  also after changing a value", both());
+        }
         go(cfg::Volume);
         check(tap(left).sample != nullptr && std::fabs(c[cfg::Volume] - 0.65) < 1e-9, "volume: plays a sample",
               c[cfg::Volume]);

@@ -128,7 +128,8 @@ AVIator follows what you used last, gamepad or keyboard, and the display and the
 |---|---|
 | Combat (default) | Real mass, keeps its tilt, simple climb and sink on W and S |
 | Arcade, Casual | Lighter, and it levels itself |
-| Realistic, Real life | W and S move a real power lever, and you get less help |
+| Realistic | W and S move a real power lever, and you get less help |
+| Real life | Like Realistic with almost no help. Also switches on first person and the cold start |
 | GTA original | The game's own physics. The display, the voice and the landing guidance still work |
 | My preset | Your own flight settings, saved from the menu |
 
