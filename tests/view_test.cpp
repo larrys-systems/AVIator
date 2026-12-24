@@ -60,6 +60,16 @@ int main() {
     look.tick(1, 1, 2, NAN);
     check(std::isfinite(look.yaw) && std::isfinite(look.pitch), "nonsense from the game does no harm", look.yaw);
 
+    MouseGain g;
+    int told = 0;
+    for (int i = 0; i < 400; ++i) told += g.tick(i % 50 < 25 ? 0.02 : -0.02, i % 50 < 25 ? -1.6 : 1.6);
+    check(told == 1 && std::fabs(g.value - 80) < 0.1, "the mouse: as far as the game's own camera", g.value);
+    g = {};
+    for (int i = 0; i < 400; ++i) g.tick(0, 1);
+    check(g.value == MouseGain::kGuess, "  a camera that turns by itself says nothing", g.value);
+    for (int i = 0; i < 400; ++i) g.tick(0.1, 0);
+    check(g.value == MouseGain::kGuess, "  nor one that stands still", g.value);
+
     M3 next = heli;
     const V3 w{0.01, -0.02, 0.015};
     next.turn(w);

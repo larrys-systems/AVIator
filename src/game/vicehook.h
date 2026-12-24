@@ -147,9 +147,10 @@ enum Native : uint64_t {
     IS_GAMEPLAY_CAM_RENDERING = 0xB7CB1BED799F158E,
     SET_CAM_CONTROLS_MINI_MAP_HEADING = 0x59FFED67E470C31A,  // camera, bool
     GET_FINAL_RENDERED_CAM_COORD = 0x13D4BE90ACAD1FDA,
-    GET_GAMEPLAY_CAM_ROT = 0xA7D6A859FDAD2D4A,  // order. Radians
-    GET_PED_BONE_COORDS = 0xBF1794B1E83F8039,   // ped, bone, offset
-    SET_ENTITY_VISIBLE = 0x37B27ED0E86B4B03,    // entity, bool
+    GET_GAMEPLAY_CAM_ROT = 0xA7D6A859FDAD2D4A,               // order. Radians
+    GET_ENTITY_BONE_INDEX_BY_NAME = 0x3893EDB145357016,      // entity, joaat of a name
+    GET_WORLD_POSITION_OF_ENTITY_BONE = 0xCB97E35A7D305AF1,  // entity, index
+    SET_ENTITY_VISIBLE = 0x37B27ED0E86B4B03,                 // entity, bool
 };
 constexpr uint32_t joaat(const char* s) {  // how the game turns a name into a number
     uint32_t h = 0;

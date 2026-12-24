@@ -20,9 +20,12 @@ public:
         view::Seat seat;
         double fov = 65, back = 0;
         double lookSpeed = 1;
+        double nearest = 0.25;  // metres: what is closer to the eye isn't drawn, or you'd see your own head from inside
         bool invert = false, body = true;
         double stickLeft = 0, stickUp = 0;  // the gamepad's right stick, -1..1
-        bool stick = false;                 // it is read directly, so the game's own reading of it doesn't count
+        bool pad = false;                   // you fly with the gamepad
+        bool stickMoves = false;            // its right stick is read directly and not in the middle
+        bool stickRead = false;
     };
     bool possible = false;
 
@@ -70,6 +73,7 @@ public:
             call<uint64_t>(SET_CAM_COORD, cam_, vec(in.pos + in.vel * in.dt + m.toWorld(s.eye)), 0);
         call<uint64_t>(SET_CAM_ROT, cam_, vec(view::angles(s.m)), 2, 0);
         call<uint64_t>(SET_CAM_FOV, cam_, float(in.fov));
+        if (nativeExists(SET_CAM_NEAR_CLIP)) call<uint64_t>(SET_CAM_NEAR_CLIP, cam_, float(in.nearest));
         watch(in, in.pos + in.m.toWorld(s.eye), now);
     }
 
@@ -95,8 +99,10 @@ private:
     bool haveHead_ = false;
     double time_ = 0;
     view::Look look_;
-    bool control_ = false, follow_ = false;  // how the mouse gets here: the game's control, or its own camera
-    double followed_ = 0;
+    bool follow_ = false;  // the mouse gets here through the game's camera, not as a control
+    double followed_ = 0, side_ = 0;
+    view::MouseGain gain_;
+    double most_ = 0;  // the largest number the control gave
 
     static void forget() { SetEnvironmentVariableW(kLeft, nullptr); }
 
@@ -110,7 +116,6 @@ private:
         ped_ = in.ped;
         SetEnvironmentVariableW(kLeft, std::to_wstring(cam).c_str());
         call<uint64_t>(SET_CAM_ACTIVE, cam_, 1);
-        if (nativeExists(SET_CAM_NEAR_CLIP)) call<uint64_t>(SET_CAM_NEAR_CLIP, cam_, 0.06f);
         if (nativeExists(SET_CAM_CONTROLS_MINI_MAP_HEADING)) call<uint64_t>(SET_CAM_CONTROLS_MINI_MAP_HEADING, cam_, 1);
         call<uint64_t>(RENDER_SCRIPT_CAMS, 1, 0, 0, 1, 0, 0);
         since_ = seen_ = now;
@@ -118,6 +123,7 @@ private:
         was_ = in.m;
         followed_ = 0;
         look_.reset();
+        gameTurned();  // from here on
         return true;
     }
     void fail(const char* why) {
@@ -136,11 +142,12 @@ private:
         const fl::V3 seat = v3(call<Vec>(GET_OFFSET_IN_WORLD, in.ped, Vec{}));
         fl::V3 head = seat + in.m.u * 0.62;
         const char* from = "guessed from the seat";
-        if (nativeExists(GET_PED_BONE_COORDS)) {
-            const fl::V3 bone = v3(call<Vec>(GET_PED_BONE_COORDS, in.ped, 31086, Vec{}));  // the head in GTA V
+        if (nativeExists(GET_ENTITY_BONE_INDEX_BY_NAME) && nativeExists(GET_WORLD_POSITION_OF_ENTITY_BONE)) {
+            const int n = call<int>(GET_ENTITY_BONE_INDEX_BY_NAME, in.ped, joaat("SKEL_Head"));
+            const fl::V3 bone = n < 0 ? seat : v3(call<Vec>(GET_WORLD_POSITION_OF_ENTITY_BONE, in.ped, n));
             const double up = fl::dot(bone - seat, in.m.u);
             if (fl::finite(bone) && fl::len(bone - seat) < 1.2 && up > 0.35 && up < 1.1) {
-                head = bone;
+                head = bone + in.m.u * 0.07;  // the bone is where the skull begins
                 from = "the head bone";
             }
         }
@@ -156,28 +163,34 @@ private:
 
     void turnHead(const In& in) {
         double left = in.stickLeft * 150 * in.dt, up = in.stickUp * 100 * in.dt;
-        const bool mouse = !nativeExists(IS_USING_KEYBOARD_AND_MOUSE) || yes(IS_USING_KEYBOARD_AND_MOUSE, 0);
-        if (!in.stick || mouse) {
+        const double game = gameTurned();
+        // A stick that rests leaves the control to the mouse, also while you fly with the gamepad.
+        if (!in.stickMoves) {
             const double lr = call<float>(GET_CONTROL_NORMAL, 0, joaat("INPUT_LOOK_LR")),
                          ud = call<float>(GET_CONTROL_NORMAL, 0, joaat("INPUT_LOOK_UD"));
+            const bool mouse = !in.pad || in.stickRead;
             if (std::isfinite(lr) && std::isfinite(ud)) {
-                if (!control_ && (lr != 0 || ud != 0)) {
-                    control_ = true;
-                    log("first person: the mouse comes as a control (%.3f %.3f)", lr, ud);
-                }
-                left -= lr * (mouse ? 8 : 150 * in.dt);  // the mouse says how far, a stick how fast
-                up -= ud * (mouse ? 8 : 100 * in.dt);
+                most_ = std::max({most_, std::fabs(lr), std::fabs(ud)});
+                if (mouse && gain_.tick(lr, game))
+                    log("first person: the mouse turns %.0f degrees for 1, largest so far %.3f", gain_.value, most_);
+                // The mouse says how far, a stick how fast.
+                left -= lr * (mouse ? gain_.value : 150 * in.dt);
+                up -= ud * (mouse ? gain_.value : 100 * in.dt);
             }
         }
-        if (!control_ && !in.stick) followGame(in, left);
+        if (most_ < 1e-4 && !in.stickMoves) followGame(in, left);
         look_.tick(left * in.lookSpeed, up * in.lookSpeed * (in.invert ? -1 : 1), in.back, in.dt);
     }
-    // The game's own camera still turns with the mouse behind our back. Only used if the control stays silent, and from
-    // 60 degrees on: less than that it also does by itself in a turn.
+    double gameTurned() {  // the game's own camera, degrees to the left since the last frame
+        if (!nativeExists(GET_GAMEPLAY_CAM_ROT)) return 0;
+        const double z = call<Vec>(GET_GAMEPLAY_CAM_ROT, 2).z, by = std::remainder(z - side_, 2 * fl::kPi) / fl::kDeg;
+        side_ = z;
+        return by;
+    }
+    // Only if the control stays silent, and from 60 degrees on: less than that the game's camera also turns by itself.
     void followGame(const In& in, double& left) {
         if (!nativeExists(GET_GAMEPLAY_CAM_ROT)) return;
-        const double z = call<Vec>(GET_GAMEPLAY_CAM_ROT, 2).z, nose = std::atan2(-in.m.f.x, in.m.f.y);
-        const double side = std::remainder(z - nose, 2 * fl::kPi) / fl::kDeg;
+        const double side = std::remainder(side_ - std::atan2(-in.m.f.x, in.m.f.y), 2 * fl::kPi) / fl::kDeg;
         if (!std::isfinite(side)) return;
         if (!follow_ && std::fabs(side) > 60) {
             follow_ = true;

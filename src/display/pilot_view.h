@@ -45,6 +45,31 @@ private:
     double still_ = 0;  // seconds since you last moved it
 };
 
+// How far the mouse turns your head. The game's number for it has no known unit, but its own camera, out of sight now,
+// still turns with the mouse: that shows how much is meant.
+class MouseGain {
+public:
+    static constexpr double kGuess = 30, kLeast = 10, kMost = 400;
+    double value = kGuess;  // degrees for 1
+    // control: the game's number this frame. turned: degrees its camera turned sideways. True: value is new.
+    bool tick(double control, double turned) {
+        if (done_ || !std::isfinite(control) || !std::isfinite(turned)) return false;
+        rest_ = std::fabs(control) > 0.002 ? 0 : rest_ + 1;
+        if (rest_ > 10) return false;  // it trails a little, but what it does later it does by itself
+        moved_ += std::fabs(control);
+        turned_ += std::fabs(turned);
+        if (++frames_ < 90) return false;
+        done_ = true;
+        if (moved_ > 1e-4 && turned_ > 5) value = fl::clamp(turned_ / moved_, kLeast, kMost);
+        return true;
+    }
+
+private:
+    double moved_ = 0, turned_ = 0;
+    int frames_ = 0, rest_ = 100;
+    bool done_ = false;
+};
+
 struct Seat {                              // where the pilot's eye is, as you set it
     double forward = 0, side = 0, up = 0;  // metres from where the head is; side: right is positive
     double tilt = 0;                       // degrees; down is negative

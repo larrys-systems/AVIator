@@ -565,8 +565,11 @@ void Plugin::firstPerson(const fl::Sense& s, fl::V3 pos) {
     in.lookSpeed = cfg_[cfg::ViewSpeed];
     in.invert = cfg_.on(cfg::ViewInvert);
     in.body = cfg_.on(cfg::ViewBody);
-    in.stick = cfg_.on(cfg::PadRead) && inUse_.pad;
-    if (in.stick) {
+    in.nearest = cfg_[cfg::ViewNear];
+    in.pad = inUse_.pad;
+    in.stickRead = cfg_.on(cfg::PadRead) && inUse_.pad;
+    in.stickMoves = in.stickRead && std::hypot(pad_.now.rx, pad_.now.ry) > 0.1 * 32767;
+    if (in.stickMoves) {
         const auto part = [](int v) {
             const double a = std::fabs(v / 32767.0);
             return std::copysign(fl::clamp((a - 0.15) / 0.8, 0, 1), v);

@@ -63,6 +63,7 @@ enum Id {
     ViewSpeed,
     ViewInvert,
     ViewBack,
+    ViewNear,
     ViewBody,
     Voice,
     Volume,
@@ -263,6 +264,9 @@ constexpr Item kItems[] = {
      "Only in first person.", ""},
     {ViewBack, "view_return", "Look ahead again after", View, Kind::Slider, 0, 10, 0.5, 2, "%.1f s",
      "When you stop looking around.", "0 s: never, the view stays where you turn it."},
+    {ViewNear, "view_near", "Hide what is closer than", View, Kind::Slider, 0.05, 0.6, 0.01, 0.25, "%.2f m",
+     "Keeps your own face and hair out of the way.",
+     "Raise it if you still see them, lower it if parts of the cockpit are missing."},
     {ViewBody, "view_body", "Show your character", View, Kind::Toggle, 0, 1, 1, 1, nullptr,
      "Off, if hair or a hat gets in the way.", "Your hands are gone then, too."},
 
