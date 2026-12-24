@@ -93,7 +93,7 @@ enum Id {
     kCount
 };
 enum Tab { Flight, Controls, Gamepad, Display, Sound, Features, Failures, Keys, kTabs };
-constexpr const char* kTabNames[] = {"FLIGHT", "CONTROLS", "PAD", "DISPLAY", "VOICE", "FEATURES", "FAILURES", "KEYS"};
+constexpr const char* kTabNames[] = {"FLIGHT", "CONTROLS", "PAD", "DISPLAY", "SOUNDS", "FEATURES", "FAILURES", "KEYS"};
 enum class Kind { Toggle, Choice, Slider, Key, Action };
 
 // The failures as a choice, "Off|Tail rotor broken|...", put together from the one list there is, so the menu can't
