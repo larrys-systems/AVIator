@@ -32,6 +32,7 @@ public:
         image_ = memory::imageOf(build, base);
         ready_ = image_ && known();
         if (!ready_) log("first person: not possible in this game version, or another mod has changed the camera");
+        if (ready_) takeBack();
     }
 
     // Every frame, whether it is on or not.
@@ -66,7 +67,7 @@ public:
             on_ = true;
             since_ = now;
             checked_ = false;
-            if (!restoring_) before_ = asked;
+            if (!restoring_) before_ = view::afterwards(asked);
             restoring_ = false;
         }
         if (asked != kFirst) set(kAsked, kFirst);
@@ -99,14 +100,15 @@ public:
         restoring_ = before_ < 0;
         restoreBy_ = GetTickCount() + 2000;
     }
-    // The plugin is unloaded: memory only, no native functions. Asking for the outside view may stay, it is the normal one.
+    // The plugin is unloaded: memory only, no native functions. No time to wait for the outside view, so asking for it
+    // stays until the plugin is loaded again, see takeBack.
     void unload() { stop(); }
 
 private:
     static constexpr uint64_t kCall = 0x04224457, kSwitch = 0x00AA00F0, kClass = 0x065B7D70, kUpdate = 0x042240E0,
                               kStore = 0x053AFAC5, kFinal = 0x0A02CF40;  // kFinal: the camera on the screen
     static constexpr uint64_t kMode = 0x98, kAsked = 0xA8;
-    static constexpr int32_t kOutside = 0, kFirst = 2;
+    static constexpr int32_t kNone = view::kNone, kOutside = view::kOutside, kFirst = view::kFirst;
     static constexpr const wchar_t* kPage = L"AVIATOR_VIEW";  // lives as long as the game, unlike the plugin
     static constexpr uint32_t kMagic = 0x33564941;            // "AIV" and which version of the code is in it
     static constexpr size_t kShiftAt = 0x80, kWantedAt = 0x200, kMagicAt = 0x300;
@@ -119,7 +121,7 @@ private:
     bool checked_ = false;
     view::Eye eye_;
     uint32_t count_ = 0;
-    int32_t before_ = -1;
+    int32_t before_ = kNone;
     DWORD since_ = 0, restoreBy_ = 0, nextLook_ = 0;
 
     view::Wanted& wanted() { return *reinterpret_cast<view::Wanted*>(page_ + kWantedAt); }
@@ -142,6 +144,22 @@ private:
         uint64_t update = 0;
         return same(kCall - 3, call) && same(kSwitch, change) && same(kSwitch + 0x41, compare) &&
                memory::read(image_ + kClass + 5 * 8, &update, 8) && update == image_ + kUpdate;
+    }
+
+    // A reload in first person leaves the game asked for the outside view, and then the phone can't have its first person.
+    void takeBack() {
+        wchar_t b[32] = L"";
+        if (!GetEnvironmentVariableW(kPage, b, 32)) return;
+        const uint64_t at = std::wcstoull(b, nullptr, 16);
+        uint64_t c = 0;
+        if (!jumpsTo(at + kShiftAt) || !memory::read(at + view::kCaught, &c, sizeof c) || !isComponent(c)) return;
+        component_ = c;
+        int32_t asked = 0;
+        if (!get(kAsked, asked) || asked != kOutside) return;
+        before_ = kNone;
+        restoring_ = true;  // settle does it, once the view is outside
+        restoreBy_ = GetTickCount() + 2000;
+        log("first person: the game was still held outside from before the reload");
     }
 
     // Our page: the one from before a reload, or a new one within reach of the game's code.

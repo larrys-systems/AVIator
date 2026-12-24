@@ -2,6 +2,10 @@
 
 AVIator is not stable yet, so its versions start with 0. The ones up to 0.17.0 were first numbered 1.x, and up to 0.16.1 the mod was called RealHeli.
 
+## Unreleased
+
+- Fixed: after ViceHook's plugins were reloaded in first person, the game could be stuck in the outside view, so the phone couldn't switch to first person
+
 ## 0.19.1 (2026-12-24)
 
 - The preset "Real life" also switches on first person and the cold start. You can switch either off again and it stays Real life. Picking another preset puts both back to what they were

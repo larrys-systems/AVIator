@@ -9,6 +9,14 @@
 
 namespace view {
 
+// What the game's component is asked for: a view, or none.
+constexpr int32_t kNone = -1, kOutside = 0, kFirst = 2;
+// What to ask for again once first person is over, from what was asked for before it. The outside view is never worth
+// keeping: it is only what a reload left behind, and it keeps the game from its own first person, which the phone needs.
+inline int32_t afterwards(int32_t before) {
+    return before == kOutside ? kNone : before;
+}
+
 // One picture's camera, as far as we know it: axes, place (its last number says which 32 m tile), field of view.
 struct alignas(16) Frame {
     float right[4], forward[4], up[4], place[4], unknown[4], fov;
