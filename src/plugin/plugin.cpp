@@ -130,7 +130,8 @@ void Plugin::frame() {
     breakParts(s);
     followFire(s);
     autoHover();
-    const bool active = fly(s);
+    if (cold_.on()) pilot_.release();  // too slow a rotor to fly with: a hop is left to the game
+    const bool active = !cold_.on() && fly(s);
     // If it isn't fixed after all, the dead rotor is felt again.
     if (damage_.report(vehicle_, pilot_.gameRotorDead, now_)) {
         pilot_.gameRotorDead = false;
