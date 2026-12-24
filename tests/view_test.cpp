@@ -140,6 +140,8 @@ int main() {
     writeCatch(page + 0x600, uint64_t(page + 0x500));
     reinterpret_cast<void (*)(void*)>(page + 0x600)(&f);
     check(*reinterpret_cast<void**>(page + 0x600 + kCaught) == &f, "the camera object is noted on its way", 0);
+    check(afterwards(kOutside) == kNone && afterwards(kNone) == kNone && afterwards(kFirst) == kFirst,
+          "the game is never left held outside, or the phone has no view", afterwards(kOutside));
     std::printf(bad ? "%d FAILED\n" : "all good\n", bad);
     return bad ? 1 : 0;
 }
