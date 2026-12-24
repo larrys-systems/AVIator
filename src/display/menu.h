@@ -108,7 +108,7 @@ public:
              x + w - 0.024, top + 0.037, 0.016, hud::kDim, 2);
         for (int i = 0; i < cfg::kTabs; ++i) {
             const double tw = (w - 0.048) / int(cfg::kTabs), tx = x + 0.024 + tw * i;
-            text(cfg::kTabNames[i], tx + tw / 2, top + 0.082, 0.0165, i == tab ? hud::kMint : 0xE9F5F0B0);
+            text(cfg::kTabNames[i], tx + tw / 2, top + 0.082, 0.0145, i == tab ? hud::kMint : 0xE9F5F0B0);
             rect(tx, top + 0.101, tw, i == tab ? 0.0028 : 0.0012, i == tab ? hud::kMint : 0xE9F5F030);
         }
         for (size_t i = 0; i < list.size(); ++i) {

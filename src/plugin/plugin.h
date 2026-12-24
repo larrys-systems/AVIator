@@ -10,6 +10,7 @@
 #include "game/birds.h"
 #include "game/damage.h"
 #include "game/pad.h"
+#include "game/pilot_camera.h"
 #include "game/rotors.h"
 #include "game/scanner.h"
 #include "game/shaker.h"
@@ -83,6 +84,7 @@ private:
     Vibration vibration_;
     game::Shaker shaker_;
     game::PadReader pad_;
+    game::PilotCamera camera_;
     pad::InUse inUse_;
     pad::Combo combo_;
     ColdStart cold_;
@@ -95,7 +97,7 @@ private:
     // ---- this frame ----
     DWORD now_ = 0;
     struct Pressed {
-        bool toggle = false, hud = false, hover = false, test = false, practice = false, start = false;
+        bool toggle = false, hud = false, hover = false, test = false, practice = false, start = false, view = false;
     } pressed_;
 
     // ---- the helicopter you fly ----
@@ -181,6 +183,7 @@ private:
     bool sense(fl::Sense& s);
     void coldStart(fl::Sense& s, fl::V3 pos);
     void vibrate(const fl::Sense& s);
+    void firstPerson(const fl::Sense& s, fl::V3 pos);
     void testFailures(const fl::Sense& s);
     void runSystems(fl::Sense& s, fl::V3 pos);
     void takeHits(const fl::Sense& s, fl::V3 pos, bool bird);

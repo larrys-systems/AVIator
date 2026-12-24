@@ -45,6 +45,7 @@ enum Id {
     PadToggle,
     PadTest,
     PadPractice,
+    PadView,
     Hud,
     HudUnits,
     HudScale,
@@ -53,6 +54,16 @@ enum Id {
     HudWarnings,
     HudScore,
     Radar,
+    FirstPerson,
+    ViewFov,
+    ViewHeight,
+    ViewForward,
+    ViewSide,
+    ViewTilt,
+    ViewSpeed,
+    ViewInvert,
+    ViewBack,
+    ViewBody,
     Voice,
     Volume,
     VoiceWarnings,
@@ -89,11 +100,13 @@ enum Id {
     TestKey,
     PracticeKey,
     StartKey,
+    ViewKey,
     ResetAll,
     kCount
 };
-enum Tab { Flight, Controls, Gamepad, Display, Sound, Features, Failures, Keys, kTabs };
-constexpr const char* kTabNames[] = {"FLIGHT", "CONTROLS", "PAD", "DISPLAY", "SOUNDS", "FEATURES", "FAILURES", "KEYS"};
+enum Tab { Flight, Controls, Gamepad, Display, View, Sound, Features, Failures, Keys, kTabs };
+constexpr const char* kTabNames[] = {"FLIGHT", "CONTROLS", "PAD",      "DISPLAY", "VIEW",
+                                     "SOUNDS", "FEATURES", "FAILURES", "KEYS"};
 enum class Kind { Toggle, Choice, Slider, Key, Action };
 
 // The failures as a choice, "Off|Tail rotor broken|...", put together from the one list there is, so the menu can't
@@ -210,6 +223,10 @@ constexpr Item kItems[] = {
      "In flight, 80 m up or more: practise an engine failure.",
      "Hold LB and RB, then press the button. Buttons in use elsewhere are left out."},
 
+    {PadView, "pad_view", "LB + RB and: first person", Gamepad, Kind::Choice, 0, 5, 1, 2, kPadButtons,
+     "From the pilot's seat, or from outside.",
+     "Hold LB and RB, then press the button. Buttons in use elsewhere are left out."},
+
     {Hud, "hud", "Flight display", Display, Kind::Choice, 0, 2, 1, 2, "Off|Left panel|Both panels",
      "Left panel: horizon, speed, height, compass, landing guidance.", "Right panel: radar, engine, your controls."},
     {HudUnits, "hud_units", "Units", Display, Kind::Choice, 0, 1, 1, 0, "km/h and metres|Knots and feet",
@@ -226,6 +243,28 @@ constexpr Item kItems[] = {
     {Radar, "radar", "Radar", Display, Kind::Toggle, 0, 1, 1, 1, nullptr,
      "Finds walls and roofs. Off: no obstacle warnings, no height over roofs,",
      "and the landing guidance can't check the spot."},
+
+    {FirstPerson, "first_person", "View", View, Kind::Choice, 0, 1, 1, 0, "Outside|First person",
+     "First person: from the pilot's seat. Mouse or right stick: look around.",
+     "Its {key} (see {keys}) switches in flight."},
+    {ViewFov, "view_fov", "Field of view", View, Kind::Slider, 30, 110, 1, 65, "%.0f\xC2\xB0",
+     "How much you see at once.", "Higher: more of the cockpit, and everything looks further away."},
+    {ViewHeight, "view_height", "Eye up / down", View, Kind::Slider, -0.5, 0.5, 0.01, 0, "%.2f m",
+     "Measured from your character's head, so it fits every helicopter.", ""},
+    {ViewForward, "view_forward", "Eye forward / back", View, Kind::Slider, -1, 1, 0.01, 0, "%.2f m",
+     "Forward: less cockpit in the way. Back: more of it.", ""},
+    {ViewSide, "view_side", "Eye right / left", View, Kind::Slider, -1, 1, 0.01, 0, "%.2f m",
+     "Higher: further to the right.", ""},
+    {ViewTilt, "view_tilt", "Tilt up / down", View, Kind::Slider, -40, 40, 1, 0, "%.0f\xC2\xB0",
+     "Below 0: you look down a little, which helps with landings.", ""},
+    {ViewSpeed, "view_speed", "Look speed", View, Kind::Slider, 0.1, 3, 0.1, 1, "%", "How fast you turn your head.",
+     ""},
+    {ViewInvert, "view_invert", "Invert looking up and down", View, Kind::Toggle, 0, 1, 1, 0, nullptr,
+     "Only in first person.", ""},
+    {ViewBack, "view_return", "Look ahead again after", View, Kind::Slider, 0, 10, 0.5, 2, "%.1f s",
+     "When you stop looking around.", "0 s: never, the view stays where you turn it."},
+    {ViewBody, "view_body", "Show your character", View, Kind::Toggle, 0, 1, 1, 1, nullptr,
+     "Off, if hair or a hat gets in the way.", "Your hands are gone then, too."},
 
     {Voice, "voice", "Cockpit sounds", Sound, Kind::Toggle, 0, 1, 1, 1, nullptr, "Everything below at once.", ""},
     {Volume, "voice_volume", "Volume", Sound, Kind::Slider, 0, 1, 0.05, 0.7, "%",
@@ -313,6 +352,8 @@ constexpr Item kItems[] = {
     {StartKey, "start_key", "Cold start", Keys, Kind::Key, 0, 255, 1, 0x21, nullptr,
      "The next step of starting or stopping the engine. Held for a second: it starts by itself.",
      "{ok}, then press the new key."},
+    {ViewKey, "view_key", "First person", Keys, Kind::Key, 0, 255, 1, 'N', nullptr,
+     "{ok}, then press the new key. {del}: no key.", "From the pilot's seat, or from outside. More on the page VIEW."},
     {ResetAll, nullptr, "Reset everything", Keys, Kind::Action, 0, 0, 0, 0, "Reset",
      "All settings on all pages back to their defaults. My preset stays.", ""},
 };
@@ -429,7 +470,7 @@ inline std::string keyName(int vk) {
     return b;
 }
 // Everything a button can do together with LB and RB. d-pad left is not among the buttons: RB with it opens Kerosene.
-constexpr Id kPadJobs[] = {PadHover, PadStart, PadHud, PadMenu, PadToggle, PadTest, PadPractice};
+constexpr Id kPadJobs[] = {PadHover, PadStart, PadHud, PadMenu, PadToggle, PadTest, PadPractice, PadView};
 constexpr uint16_t kPadChoice[] = {0, pad::A, pad::B, pad::Up, pad::Right, pad::Down};
 inline uint16_t padButton(const Config& c, Id job) {
     return kPadChoice[c.n(job)];
@@ -453,7 +494,7 @@ inline Id padJob(const Config& c, uint16_t button) {
 }
 // AVIator's own keys don't say that you fly with the keyboard: a hand on the pad can reach over for one.
 inline bool isFunctionKey(const Config& c, int vk) {
-    for (Id k : {MenuKey, ToggleKey, HudKey, HoverKey, TestKey, PracticeKey, StartKey})
+    for (Id k : {MenuKey, ToggleKey, HudKey, HoverKey, TestKey, PracticeKey, StartKey, ViewKey})
         if (vk && c.n(k) == vk) return true;
     return false;
 }
@@ -494,7 +535,7 @@ inline const char* keyRefused(int vk, const Config& c, Id forItem) {
     if (vk == 0x73) return "Kerosene opens its menu with F4.";
     if (vk >= 0x74 && vk <= 0x7A) return "VODKA uses F5 to F11.";
     if (vk >= 0xC3 && vk <= 0xDA) return "Only keys on the keyboard work here.";
-    for (Id i : {MenuKey, ToggleKey, HudKey, HoverKey, TestKey, PracticeKey, StartKey})
+    for (Id i : {MenuKey, ToggleKey, HudKey, HoverKey, TestKey, PracticeKey, StartKey, ViewKey})
         if (i != forItem && c.n(i) == vk) return "Another AVIator function already uses that key.";
     return nullptr;
 }

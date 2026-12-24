@@ -105,7 +105,7 @@ int main() {
     cfg::Config f;
     check(cfg::padJob(f, A) == cfg::PadHover && cfg::padJob(f, Down) == cfg::PadMenu, "A hovers, down opens the menu",
           0);
-    check(cfg::padJob(f, 0) == cfg::kCount && cfg::padJob(f, B) == cfg::kCount, "a free button does nothing", 0);
+    check(cfg::padJob(f, 0) == cfg::kCount && cfg::padJob(f, Left) == cfg::kCount, "a free button does nothing", 0);
     for (cfg::Id x : cfg::kPadJobs)
         for (cfg::Id y : cfg::kPadJobs)
             if (x != y && f.n(x)) check(f.n(x) != f.n(y), "no button has two functions", f[x]);
@@ -114,6 +114,11 @@ int main() {
     check(cfg::startPrompt(f) == "LB+RB+Up", "  or the buttons, if you fly with the pad", 0);
     check(cfg::isFunctionKey(f, 0x23) && !cfg::isFunctionKey(f, 'W') && !cfg::isFunctionKey(f, 0),
           "End is AVIator's key and leaves the pad in charge, W isn't", 0);
+    check(cfg::padJob(f, B) == cfg::PadView, "B switches to first person", 0);
+    f.set(cfg::PadTest, 2);
+    check(cfg::padJob(f, B) == cfg::PadTest, "  unless you had given it to something else before", 0);
+    f.set(cfg::PadTest, 0);
+    f.set(cfg::PadView, 0);
     menu::Menu m;
     m.show(true);
     for (int i = 0; i < cfg::Gamepad; ++i) m.key(0xC7, true, f);

@@ -20,6 +20,7 @@ AVIator is a realistic helicopter mod for GTA 6 (GTA VI) story mode on PC. It re
 - **Fuel, engine heat, wind, rain, ice, birds and thin air at height.** Each can be switched off.
 - **Vibration** in the camera and the gamepad when the helicopter is in trouble.
 - **Cold start and shutdown** by hand, if you like: battery, starter, fuel, throttle, on a panel whose switches move and flash when it is your turn. The engine runs on when you get out.
+- **First person** from the pilot's seat on a key, with the field of view and the position of your eyes adjustable.
 - **Auto hover** on a key, off until you press it.
 
 ![Autorotation after an engine failure](docs/engine_out.png)
@@ -50,6 +51,7 @@ Use it in offline story mode only.
 | F2 | Flight display: both panels, left only, off |
 | F3 | AVIator physics on or off |
 | B | Auto hover on or off |
+| N | First person or the view from outside |
 | End | Test the next failure, press again to repair |
 | Home | Practise an engine failure (from 80 m up) |
 | Page Up | Next step of starting or stopping the engine by hand, if you switched on the cold start. Hold it: starts by itself |
@@ -64,6 +66,8 @@ You can change all of them in the menu. On the keyboard the helicopter flies wit
 | Right / left trigger | Climb / sink, or the power lever up / down |
 | LB / RB | Pedals: nose left / right. Or the right stick, if you set "Pedals" to it |
 | LB + RB, then A | Auto hover on or off |
+| LB + RB, then B | First person or the view from outside |
+| Right stick | Look around |
 | LB + RB, then d-pad up | Next step of the cold start. Hold it: starts by itself |
 | LB + RB, then d-pad right | Flight display |
 | LB + RB, then d-pad down | Settings menu |

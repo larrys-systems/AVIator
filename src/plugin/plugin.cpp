@@ -59,6 +59,7 @@ void Plugin::init() {
     birds_.init();
     shaker_.init();
     pad_.init();
+    camera_.init();
     shots_.init();
     speaker_.load(SettingsStore::folder() + L"sounds\\");
     tank_.init(getGameVersion(), getGameBase());
@@ -108,6 +109,7 @@ void Plugin::frame() {
         hits_.reset();
         vibration_.reset();
         shaker_.stop();
+        camera_.stop();
         wasActive_ = false;
         cockpit_.heldInPlace();
         speaker_.horn(nullptr);
@@ -139,6 +141,7 @@ void Plugin::frame() {
     if (pilot_.gameRotorDead || !s.rotor) s.engine = false;  // for the display and the voice
     guardEngine(s);
     vibrate(s);
+    firstPerson(s, pos);
     logHover(s);
     screen_.draw(cockpit_.tick(s, pos, rest_, cold_), scanner_.radar);
     logFlight(s, active);
@@ -221,8 +224,8 @@ void Plugin::key(int vk, bool down) {
         return;
     }
     if (!down) return;
-    for (cfg::Id k :
-         {cfg::MenuKey, cfg::ToggleKey, cfg::HudKey, cfg::HoverKey, cfg::TestKey, cfg::PracticeKey, cfg::StartKey})
+    for (cfg::Id k : {cfg::MenuKey, cfg::ToggleKey, cfg::HudKey, cfg::HoverKey, cfg::TestKey, cfg::PracticeKey,
+                      cfg::StartKey, cfg::ViewKey})
         if (vk == cfg_.n(k)) {
             if (k == cfg::StartKey) padHold_ = false;
             return doJob(k);
@@ -237,6 +240,7 @@ void Plugin::doJob(cfg::Id key) {
         case cfg::HoverKey: pressed_.hover = true; break;
         case cfg::TestKey: pressed_.test = true; break;
         case cfg::PracticeKey: pressed_.practice = true; break;
+        case cfg::ViewKey: pressed_.view = true; break;
         case cfg::StartKey:
             pressed_.start = keyDown_ = true;
             keySince_ = now_;
@@ -274,6 +278,7 @@ void Plugin::readPad() {
         case cfg::PadToggle: return doJob(cfg::ToggleKey);
         case cfg::PadTest: return doJob(cfg::TestKey);
         case cfg::PadPractice: return doJob(cfg::PracticeKey);
+        case cfg::PadView: return doJob(cfg::ViewKey);
         case cfg::PadStart: padHold_ = true; return doJob(cfg::StartKey);
         default: return;
     }
@@ -291,6 +296,11 @@ void Plugin::switches() {
         const int panels = cfg_.n(cfg::Hud);
         cfg_.v[cfg::Hud] = panels == 2 ? 1 : panels == 1 ? 0 : 2;
         applySettings();
+        store_.saveSoon();
+    }
+    if (pressed_.view && heli_) {
+        cfg_.v[cfg::FirstPerson] = !cfg_.on(cfg::FirstPerson);
+        camera_.again();
         store_.saveSoon();
     }
 }
@@ -321,6 +331,7 @@ void Plugin::changeVehicle(Ent vehicle) {
 void Plugin::leave() {
     shield(false);
     shaker_.stop();
+    camera_.stop();
     vibration_.reset();
     halfDone_ = cold_.on() && !cold_.lit();
     if (halfDone_ && yes(DOES_ENTITY_EXIST, vehicle_)) {  // off, but whoever gets in next may start it
@@ -362,6 +373,7 @@ void Plugin::enter() {
     if (leftRunning_.is(vehicle_)) leftRunning_.forget();
     runs_ = true;
     shaker_.enter();
+    camera_.again();
     damage_.enter(vehicle_);
     if (!same) {
         fire_.reset();
@@ -534,6 +546,34 @@ void Plugin::vibrate(const fl::Sense& s) {
     in.jolt = pilot_.lastJolt;
     const double v = vibration_.tick(in);
     shaker_.tick(v * cfg_[cfg::CameraShake], v * cfg_[cfg::PadShake], now_);
+}
+
+void Plugin::firstPerson(const fl::Sense& s, fl::V3 pos) {
+    if (!cfg_.on(cfg::FirstPerson)) return camera_.stop();
+    PilotCamera::In in;
+    in.heli = vehicle_;
+    in.ped = call<Ent>(PLAYER_PED_ID);
+    in.m = s.m;
+    in.pos = pos;
+    in.vel = s.vel;
+    in.dt = s.dt;
+    in.shake = vibration_.level * cfg_[cfg::CameraShake];
+    in.seat = {cfg_[cfg::ViewForward], cfg_[cfg::ViewSide], cfg_[cfg::ViewHeight], cfg_[cfg::ViewTilt]};
+    in.fov = cfg_[cfg::ViewFov];
+    in.back = cfg_[cfg::ViewBack];
+    in.lookSpeed = cfg_[cfg::ViewSpeed];
+    in.invert = cfg_.on(cfg::ViewInvert);
+    in.body = cfg_.on(cfg::ViewBody);
+    in.stick = cfg_.on(cfg::PadRead) && inUse_.pad;
+    if (in.stick) {
+        const auto part = [](int v) {
+            const double a = std::fabs(v / 32767.0);
+            return std::copysign(fl::clamp((a - 0.15) / 0.8, 0, 1), v);
+        };
+        if (!cfg_.on(cfg::PadPedals)) in.stickLeft = -part(pad_.now.rx);  // else it turns the nose
+        in.stickUp = part(pad_.now.ry);
+    }
+    camera_.tick(in, now_);
 }
 
 // The failures you ask for. Our physics act them out; the game only knows of lost rotors and tails, see breakParts, and
