@@ -82,7 +82,8 @@ AVIator follows what you used last, gamepad or keyboard, and the display and the
 |---|---|
 | Combat (default) | Real mass, keeps its tilt, simple climb and sink on W and S |
 | Arcade, Casual | Lighter, and it levels itself |
-| Realistic, Real life | W and S move a real power lever, and you get less help |
+| Realistic | W and S move a real power lever, and you get less help |
+| Real life | Like Realistic with almost no help. Also switches on first person and the cold start |
 
 If you're falling and W doesn't help, you're in a vortex ring: push the nose forward and fly out of it.
 
