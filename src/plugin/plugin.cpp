@@ -368,7 +368,8 @@ void Plugin::enter() {
     engineLost_ = 0;
     const bool turning = (same && now_ - leftAt_ <= 8000) || leftRunning_.is(vehicle_);
     cockpit_.enter(*heli_, vehicle_, turning);
-    wantCold_ = onFoot_ && (!turning || halfDone_);
+    satIn_ = !onFoot_ && !welcomed_;
+    wantCold_ = satIn_ || (onFoot_ && (!turning || halfDone_));
     coldAnyway_ = halfDone_ && same;
     halfDone_ = false;
     if (leftRunning_.is(vehicle_)) leftRunning_.forget();
@@ -465,7 +466,8 @@ void Plugin::coldStart(fl::Sense& s, fl::V3 pos) {
         if (wanted) log("cold start: the rotor turns at %.0f %%", real * 100);
         if (wanted && nativeExists(KEEP_ENGINE_ON)) call<uint64_t>(KEEP_ENGINE_ON, vehicle_, 1);
         if (wanted && !can) log("cold start: needs a key, and a game version that lets the engine be stopped");
-        if (wanted && can && !s.inAir && fl::len(s.vel) < 1 && s.engine && s.rotor && (real < 0.5 || coldAnyway_)) {
+        if (wanted && can && !s.inAir && fl::len(s.vel) < 1 && s.engine && s.rotor && (real < 0.5 || coldAnyway_) &&
+            (!satIn_ || real >= 0)) {
             cold_.begin(std::max(real, 0.0));
             cold_.click();  // found like that, nobody moved them
             turned_ = -1;

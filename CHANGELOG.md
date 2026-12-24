@@ -10,6 +10,7 @@ AVIator is not stable yet, so its versions start with 0. The ones up to 0.17.0 w
 - Gamepad: the pedals are on the shoulder buttons, or on the right stick if you prefer (`pad_pedals`)
 - Gamepad: LB no longer opens the game's weapon wheel while it is a pedal
 - Gamepad: hold LB and RB and press A for auto hover, d-pad up for the cold start, right for the display, down for the menu. You can change them on the new menu page PAD, and the whole menu works with the pad
+- Every single sound can be switched on or off: a new menu page, CLIPS, lists them all and plays each one when you switch it on (`sound_...`)
 - Lost rotors and tails are real: in the failures "Tail rotor broken" and "Whole tail missing" the part comes off the helicopter and flies away. Ending the test puts it back.
 - New failure to test: "Main rotor breaks off". A damaged blade that tears the rotor off does the same.
 - Battle damage: gunfire and explosions that hit the helicopter can break its systems (`battle_damage`).

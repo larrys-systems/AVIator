@@ -6,13 +6,14 @@
 #include <cstring>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include "flight/flight.h"
 #include "flight/gamepad.h"
 #include "systems/systems.h"
 
 namespace cfg {
 
-enum Id {
+enum Id : int {
     Preset,
     Collective,
     LeverSpeed,
@@ -103,11 +104,11 @@ enum Id {
     StartKey,
     ViewKey,
     ResetAll,
-    kCount
+    kFirstSound  // from here on: one switch for each of kSounds
 };
-enum Tab { Flight, Controls, Gamepad, Display, View, Sound, Features, Failures, Keys, kTabs };
-constexpr const char* kTabNames[] = {"FLIGHT", "CONTROLS", "PAD",      "DISPLAY", "VIEW",
-                                     "SOUNDS", "FEATURES", "FAILURES", "KEYS"};
+enum Tab { Flight, Controls, Gamepad, Display, View, Sound, Sounds, Features, Failures, Keys, kTabs };
+constexpr const char* kTabNames[] = {"FLIGHT", "CONTROLS", "PAD",      "DISPLAY",  "VIEW",
+                                     "SOUNDS", "CLIPS",    "FEATURES", "FAILURES", "KEYS"};
 enum class Kind { Toggle, Choice, Slider, Key, Action };
 
 // The failures as a choice, "Off|Tail rotor broken|...", put together from the one list there is, so the menu can't
@@ -132,6 +133,118 @@ constexpr auto kFaultChoice = [] {
 
 // The buttons that LB + RB can go with, in the order of kPadChoice.
 constexpr const char* kPadButtons = "None|A|B|Up|Right|Down";
+// ---- every sound with a switch of its own. The key is "sound_" and the name of the wav file ----
+enum SoundGroup { Warn, Chimes, Check, Tones, Heights, Landing, Rating, EngineOut, Aircraft, Hover };
+struct GroupInfo {
+    const char* name;
+    Id master;     // the setting that decides about the whole group
+    double least;  // which has to be at least this
+    const char* help;
+};
+constexpr GroupInfo kGroups[] = {
+    {"Warnings", VoiceWarnings, 1, "Off: silent, without its chime too. Needs Warnings (Sounds)."},
+    {"Chimes", VoiceWarnings, 1, "Played before a failure warning. Needs Warnings (Sounds)."},
+    {"Check height", CheckHeight, 1, "The height is set under Sounds. The chime comes before the words."},
+    {"Rotor tones", Horn, 1, "Needs Rotor speed tones (Sounds)."},
+    {"Heights", VoiceHeights, 1, "Height above the ground. Needs Heights (Sounds)."},
+    {"Landing guidance", Guidance, 2, "Needs Landing guidance: Shown and spoken (Features)."},
+    {"Landing rating", VoiceScore, 1, "Needs Landing rating (Sounds)."},
+    {"Engine-out help", Autorot, 2, "Needs Engine-out help: Shown and spoken (Features)."},
+    {"Traffic", Traffic, 2, "Needs Traffic warnings: Shown and spoken (Features)."},
+    {"Auto hover", VoiceHover, 1, "Needs Auto hover (Sounds)."},
+};
+struct SoundInfo {
+    const char *key, *label;
+    SoundGroup group;
+    constexpr const char* clip() const { return key + 6; }
+};
+constexpr SoundInfo kSounds[] = {
+    {"sound_pull_up", "Pull up", Warn},
+    {"sound_engine_failure", "Engine failure", Warn},
+    {"sound_engine_fire", "Engine fire", Warn},
+    {"sound_fuel_out", "Out of fuel", Warn},
+    {"sound_tail_rotor", "Tail rotor failure", Warn},
+    {"sound_main_rotor", "Main rotor failure", Warn},
+    {"sound_low_rotor", "Low rotor", Warn},
+    {"sound_vortex_ring", "Vortex ring", Warn},
+    {"sound_obstacle", "Obstacle ahead", Warn},
+    {"sound_sink_rate", "Sink rate", Warn},
+    {"sound_bank_angle", "Bank angle", Warn},
+    {"sound_left_pedal", "Left pedal", Warn},
+    {"sound_overspeed", "Overspeed", Warn},
+    {"sound_bird_strike", "Bird strike", Warn},
+    {"sound_gearbox", "Gearbox failure", Warn},
+    {"sound_rotor_damage", "Rotor damage", Warn},
+    {"sound_hydraulics", "Hydraulic failure", Warn},
+    {"sound_engine_hot", "Engine hot", Warn},
+    {"sound_low_power", "Low power", Warn},
+    {"sound_fuel_leak", "Fuel leak", Warn},
+    {"sound_fuel_low", "Fuel low", Warn},
+    {"sound_pedals_stuck", "Pedals stuck", Warn},
+    {"sound_ice", "Ice on the rotor", Warn},
+    {"sound_chime_warning", "Red warning chime", Chimes},
+    {"sound_chime_caution", "Amber warning chime", Chimes},
+    {"sound_check_height", "Check height", Check},
+    {"sound_chime_height", "Check height chime", Check},
+    {"sound_rotor_horn", "Rotor too slow", Tones},
+    {"sound_rotor_high", "Rotor too fast", Tones},
+    {"sound_h200", "200 metres", Heights},
+    {"sound_h100", "100 metres", Heights},
+    {"sound_h50", "50 metres", Heights},
+    {"sound_h30", "30 metres", Heights},
+    {"sound_h20", "20 metres", Heights},
+    {"sound_h10", "10 metres", Heights},
+    {"sound_h5", "5 metres", Heights},
+    {"sound_h3", "3 metres", Heights},
+    {"sound_h2", "2 metres", Heights},
+    {"sound_h1", "1 metre", Heights},
+    {"sound_turn_left", "Turn left", Landing},
+    {"sound_turn_right", "Turn right", Landing},
+    {"sound_slow_down", "Slow down", Landing},
+    {"sound_descend", "Descend", Landing},
+    {"sound_hold_height", "Hold height", Landing},
+    {"sound_climb", "Climb", Landing},
+    {"sound_on_path", "On path", Landing},
+    {"sound_forward", "Forward", Landing},
+    {"sound_back", "Back", Landing},
+    {"sound_left", "Left", Landing},
+    {"sound_right", "Right", Landing},
+    {"sound_stop_drift", "Stop drift", Landing},
+    {"sound_over_spot", "Over the spot", Landing},
+    {"sound_ease_down", "Ease down", Landing},
+    {"sound_spot_water", "The spot is water", Landing},
+    {"sound_spot_uneven", "The spot is uneven", Landing},
+    {"sound_perfect_landing", "Perfect landing", Rating},
+    {"sound_good_landing", "Good landing", Rating},
+    {"sound_rough_landing", "Rough landing", Rating},
+    {"sound_hard_landing", "Hard landing", Rating},
+    {"sound_ar_lower", "Lower collective", EngineOut},
+    {"sound_ar_nose_up", "Nose up", EngineOut},
+    {"sound_ar_nose_down", "Nose down", EngineOut},
+    {"sound_ar_flare", "Flare", EngineOut},
+    {"sound_ar_level", "Level", EngineOut},
+    {"sound_ar_pull", "Pull", EngineOut},
+    {"sound_tfc", "Traffic, 3 o'clock", Aircraft},
+    {"sound_tcas_climb", "Climb", Aircraft},
+    {"sound_tcas_climb_now", "Climb now", Aircraft},
+    {"sound_tcas_descend", "Descend", Aircraft},
+    {"sound_tcas_descend_now", "Descend now", Aircraft},
+    {"sound_tcas_level", "Level off", Aircraft},
+    {"sound_tcas_clear", "Clear of conflict", Aircraft},
+    {"sound_auto_hover", "Auto hover", Hover},
+    {"sound_hover_off", "Hover off", Hover},
+};
+constexpr int kSoundCount = int(std::size(kSounds)), kCount = kFirstSound + kSoundCount;
+constexpr bool isSound(Id i) {
+    return i >= kFirstSound && i < kCount;
+}
+constexpr const SoundInfo& soundOf(Id i) {
+    return kSounds[i - kFirstSound];
+}
+// What to play to hear it. Traffic has a clip for every direction, and one switch.
+constexpr const char* sampleOf(const SoundInfo& s) {
+    return std::string_view(s.clip()) == "tfc" ? "tfc_3" : s.clip();
+}
 
 // names: choices split by '|'. In the ini a choice is its number, except where "from" says at which number the list
 // starts.
@@ -145,7 +258,7 @@ struct Item {
     const char *help, *help2;
 };
 
-constexpr Item kItems[] = {
+constexpr Item kOwnItems[] = {
     {Preset, nullptr, "Preset", Flight, Kind::Choice, 0, 7, 1, 3,
      "GTA original|Arcade|Casual|Combat|Realistic|Real life|My preset|Custom", nullptr, nullptr},  // its help: kPresets
     {Collective, "collective_stays", "{up} / {down}", Flight, Kind::Choice, 0, 1, 1, 0, "Climb and sink|Power lever",
@@ -361,7 +474,17 @@ constexpr Item kItems[] = {
     {ResetAll, nullptr, "Reset everything", Keys, Kind::Action, 0, 0, 0, 0, "Reset",
      "All settings on all pages back to their defaults. My preset stays.", ""},
 };
-static_assert(std::size(kItems) == kCount);
+static_assert(std::size(kOwnItems) == kFirstSound);
+constexpr auto kItems = [] {
+    std::array<Item, kCount> a{};
+    for (int i = 0; i < kFirstSound; ++i) a[i] = kOwnItems[i];
+    for (int i = kFirstSound; i < kCount; ++i) {
+        const SoundInfo& s = soundOf(Id(i));
+        a[i] = {Id(i), s.key, s.label, Sounds,  Kind::Toggle,          0,
+                1,     1,     1,       nullptr, kGroups[s.group].help, "You hear it when you switch it on."};
+    }
+    return a;
+}();
 constexpr bool inOrder() {
     for (int i = 0; i < kCount; ++i)
         if (kItems[i].id != i) return false;
@@ -412,6 +535,13 @@ struct Config {
     double operator[](Id i) const { return v[i]; }
     bool on(Id i) const { return v[i] > 0.5; }
     int n(Id i) const { return int(std::lround(v[i])); }
+    // The switch of a single sound, by the name of its clip.
+    bool sound(std::string_view clip) const {
+        if (clip.substr(0, 4) == "tfc_") clip = "tfc";
+        for (int i = 0; i < kSoundCount; ++i)
+            if (clip == kSounds[i].clip()) return on(Id(kFirstSound + i));
+        return true;
+    }
     // Keeps a value in range and on whole numbers where only those make sense.
     void set(Id i, double x) {
         const Item& t = kItems[i];
@@ -494,7 +624,7 @@ inline bool padTaken(const Config& c, Id forJob, int choice) {
 inline Id padJob(const Config& c, uint16_t button) {
     for (Id job : kPadJobs)
         if (button && padButton(c, job) == button) return job;
-    return kCount;
+    return Id(kCount);
 }
 // AVIator's own keys don't say that you fly with the keyboard: a hand on the pad can reach over for one.
 inline bool isFunctionKey(const Config& c, int vk) {

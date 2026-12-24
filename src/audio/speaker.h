@@ -35,11 +35,13 @@ public:
     }
     void say(const guide::Say& s) {
         if (!s.clip || !wanted(s) || !audible() || (voice_.busy() && s.rank <= rank_)) return;
-        play(voice_, s.clip, s.chime);
+        const char* chime = s.chime && cfg_.sound(s.chime) ? s.chime : nullptr;
+        play(voice_, s.clip, chime);
         rank_ = s.rank;
-        if (cfg_.on(cfg::DebugLog)) game::log("says: %s%s", s.clip, s.chime ? ", after a chime" : "");
+        if (cfg_.on(cfg::DebugLog)) game::log("says: %s%s", s.clip, chime ? ", after a chime" : "");
     }
     void horn(const char* tone) {  // repeats it, null: silence
+        if (tone && !cfg_.sound(tone)) tone = nullptr;
         if (!tone || !audible()) {
             if (horn_.busy()) horn_.stop();
         } else if (!horn_.busy() || tone != tone_)
@@ -75,7 +77,8 @@ private:
     snd::Stream stream_;
     int rank_ = 0;
     const char* tone_ = nullptr;
-    bool wanted(const guide::Say& s) const {  // the switches on the menu's voice page
+    bool wanted(const guide::Say& s) const {  // the switches on the menu's voice and sounds pages
+        if (!cfg_.sound(s.clip)) return false;
         const std::string c = s.clip;
         const auto ends = [&](const char* e) {
             const size_t n = std::strlen(e);

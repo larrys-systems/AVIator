@@ -117,7 +117,8 @@ private:
     bool welcomed_ = false;
 
     // ---- the cold start ----
-    bool onFoot_ = false;      // seen outside: a helicopter you sit in when the plugin is loaded keeps running
+    bool onFoot_ = false;      // seen outside
+    bool satIn_ = false;       // you sat in it when the plugin was loaded: it keeps running, unless the rotor stands
     bool wantCold_ = false;    // just got in
     bool halfDone_ = false;    // left before the engine ran
     bool coldAnyway_ = false;  // you stopped it yourself, so it is off however fast the rotor still is
