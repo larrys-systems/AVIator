@@ -22,7 +22,7 @@ struct Wanted {
     float from = 0, to = 0;                            // only cameras the game gives a field of view between these
     float right[4] = {}, forward[4] = {}, up[4] = {};  // metres, three times the same number and a 0
     uint64_t heli = 0;                                 // the entity: +0x40 its axes, +0x70 its place
-    uint32_t count = 0, unused = 0;                    // goes up with every camera it moved
+    uint32_t count = 0, last = 0;                      // cameras it moved so far; the newest place in Done
     float still[4] = {};                               // how much of the game's own eye is taken away, 0..1
     float tile[4] = {32, 32, 0, 0};
     float seen[4] = {};  // where the game had the eye, along the helicopter's axes: right, forward, up
@@ -37,12 +37,19 @@ struct Wanted {
             still[i] = float(hold);
         }
     }
-    // Never a number the game uses itself: a camera that has it was done already and is only being copied on.
+    // Never a number the game uses itself. The game keeps it for later pictures, whose eye is a new one, so it only says
+    // that this is the pilot's view, not that the eye was moved already. That is what Done is for.
     static float mark(double degrees) { return float(degrees) + 0.0137f; }
 };
 static_assert(offsetof(Wanted, right) == 0x10 && offsetof(Wanted, heli) == 0x40 && offsetof(Wanted, count) == 0x48 &&
               offsetof(Wanted, still) == 0x50 && offsetof(Wanted, tile) == 0x60 && offsetof(Wanted, seen) == 0x70 &&
               offsetof(Wanted, reach) == 0x80);
+
+// The places it wrote last. A camera that is in one of them is a copy and isn't moved a second time.
+struct alignas(16) Done {
+    float at[8][4] = {};
+};
+constexpr size_t kDoneAfter = 0x200;  // from the start of Wanted
 
 // Where the pilot's eye is on average. The game hangs its view on the head, and that sways by some 5 cm in a helicopter.
 class Eye {
@@ -76,24 +83,31 @@ inline void writeCatch(uint8_t* to, uint64_t target) {
 // and puts the eye where it is wanted in the helicopter: place += axes * (right, forward, up) - still * (place - heli).
 // The game has moved both for the same picture by then, so nothing trembles. rax, xmm1, xmm2, xmm4 and xmm5 are free
 // there.
-constexpr size_t kShiftSize = 262;
+constexpr size_t kShiftSize = 321;
 inline void writeShift(uint8_t* to, uint64_t wanted, uint64_t back) {
     // clang-format off
     static constexpr uint8_t code[] = {
         0x48, 0xB8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,  // mov rax, wanted
         0x83, 0x38, 0x00,  // cmp [rax], 0
-        0x0F, 0x84, 0xE0, 0x00, 0x00, 0x00,  // je store
+        0x0F, 0x84, 0x1B, 0x01, 0x00, 0x00,  // je store
         0xC5, 0xF8, 0x2E, 0x40, 0x04,  // vucomiss xmm0, [rax + 4]
-        0x0F, 0x84, 0xD5, 0x00, 0x00, 0x00,  // je store
+        0x74, 0x16,  // je ours
         0xC5, 0xF8, 0x2E, 0x40, 0x08,  // vucomiss xmm0, [rax + 8]
-        0x0F, 0x82, 0xCA, 0x00, 0x00, 0x00,  // jb store
+        0x0F, 0x82, 0x09, 0x01, 0x00, 0x00,  // jb store
         0xC5, 0xF8, 0x2E, 0x40, 0x0C,  // vucomiss xmm0, [rax + 0xc]
-        0x0F, 0x87, 0xBF, 0x00, 0x00, 0x00,  // ja store
-        0x52,  // push rdx
+        0x0F, 0x87, 0xFE, 0x00, 0x00, 0x00,  // ja store
+        0x52,  // ours: push rdx
         0x48, 0x8B, 0x50, 0x40,  // mov rdx, [rax + 0x40]
         0x48, 0x85, 0xD2,  // test rdx, rdx
-        0x0F, 0x84, 0xB0, 0x00, 0x00, 0x00,  // je done
+        0x0F, 0x84, 0xEF, 0x00, 0x00, 0x00,  // je done
         0xC5, 0xF8, 0x10, 0x49, 0x30,  // vmovups xmm1, [rcx + 0x30]
+        0xBA, 0x70, 0x00, 0x00, 0x00,  // mov edx, 0x70
+        0xC5, 0xF1, 0xEF, 0xA4, 0x10, 0x00, 0x02, 0x00, 0x00,  // again: vpxor xmm4, xmm1, [rax + rdx + 0x200]
+        0xC4, 0xE2, 0x79, 0x17, 0xE4,  // vptest xmm4, xmm4
+        0x0F, 0x84, 0xCC, 0x00, 0x00, 0x00,  // je copy
+        0x83, 0xEA, 0x10,  // sub edx, 0x10
+        0x79, 0xE7,  // jns again
+        0x48, 0x8B, 0x50, 0x40,  // mov rdx, [rax + 0x40]
         0xC5, 0xF0, 0x5C, 0x4A, 0x70,  // vsubps xmm1, xmm1, [rdx + 0x70]
         0xC5, 0xD8, 0x57, 0xE4,  // vxorps xmm4, xmm4, xmm4
         0xC4, 0xE3, 0x71, 0x0C, 0xCC, 0x08,  // vblendps xmm1, xmm1, xmm4, 8
@@ -105,8 +119,8 @@ inline void writeShift(uint8_t* to, uint64_t wanted, uint64_t back) {
         0xC5, 0xF0, 0x58, 0xCA,  // vaddps xmm1, xmm1, xmm2
         0xC4, 0xE3, 0x71, 0x40, 0xD1, 0x71,  // vdpps xmm2, xmm1, xmm1, 0x71
         0xC5, 0xF8, 0x2E, 0x90, 0x80, 0x00, 0x00, 0x00,  // vucomiss xmm2, [rax + 0x80]
-        0x77, 0x6F,  // ja done
-        0x7A, 0x6D,  // jp done
+        0x0F, 0x87, 0x88, 0x00, 0x00, 0x00,  // ja done
+        0x0F, 0x8A, 0x82, 0x00, 0x00, 0x00,  // jp done
         0xC4, 0xE3, 0x71, 0x40, 0x52, 0x40, 0x71,  // vdpps xmm2, xmm1, [rdx + 0x40], 0x71
         0xC4, 0xE3, 0x71, 0x40, 0x62, 0x50, 0x72,  // vdpps xmm4, xmm1, [rdx + 0x50], 0x72
         0xC4, 0xE3, 0x71, 0x40, 0x6A, 0x60, 0x74,  // vdpps xmm5, xmm1, [rdx + 0x60], 0x74
@@ -128,7 +142,12 @@ inline void writeShift(uint8_t* to, uint64_t wanted, uint64_t back) {
         0xC5, 0xE8, 0x58, 0xD4,  // vaddps xmm2, xmm2, xmm4
         0xC4, 0xE3, 0x69, 0x0C, 0xD4, 0x08,  // vblendps xmm2, xmm2, xmm4, 8
         0xC5, 0xF8, 0x11, 0x51, 0x30,  // vmovups [rcx + 0x30], xmm2
-        0xC5, 0xFA, 0x10, 0x40, 0x04,  // vmovss xmm0, [rax + 4]
+        0x8B, 0x50, 0x4C,  // mov edx, [rax + 0x4c]
+        0x83, 0xC2, 0x10,  // add edx, 0x10
+        0x83, 0xE2, 0x70,  // and edx, 0x70
+        0x89, 0x50, 0x4C,  // mov [rax + 0x4c], edx
+        0xC5, 0xF8, 0x11, 0x94, 0x10, 0x00, 0x02, 0x00, 0x00,  // vmovups [rax + rdx + 0x200], xmm2
+        0xC5, 0xFA, 0x10, 0x40, 0x04,  // copy: vmovss xmm0, [rax + 4]
         0x5A,  // done: pop rdx
         0xC5, 0xFA, 0x11, 0x41, 0x50,  // store: vmovss [rcx + 0x50], xmm0, as the game did here
         0xFF, 0x25, 0x00, 0x00, 0x00, 0x00,  // jmp [rip]

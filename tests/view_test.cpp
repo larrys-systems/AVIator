@@ -27,10 +27,10 @@ static uint32_t bits(float f) {
 int main() {
     auto* page = static_cast<uint8_t*>(VirtualAlloc(nullptr, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
     if (!page) return 1;
-    page[0x400] = 0xC3;  // ret: the rest of the game
+    page[0x700] = 0xC3;  // ret: the rest of the game
     auto& w = *new (page + 0x200) Wanted;
     page[0x7C] = 0xC5, page[0x7D] = 0xF8, page[0x7E] = 0x28, page[0x7F] = 0xC1;  // xmm0 = xmm1, the second argument
-    writeShift(page + 0x80, uint64_t(page + 0x200), uint64_t(page + 0x400));
+    writeShift(page + 0x80, uint64_t(page + 0x200), uint64_t(page + 0x700));
     const auto store = reinterpret_cast<void (*)(Frame*, float)>(page + 0x7C);
 
     struct alignas(16) Heli {  // as the game keeps it: nose to -x like the camera, one tile further west
@@ -82,6 +82,35 @@ int main() {
         if (average.done() && std::fabs(f.place[1] - heli.place[1] - 1) > 1e-3) sway = 9;
     }
     check(average.done() && sway < 0.01, "a swaying head: the eye stays where it is on average, m", sway);
+    sway = 0;
+    for (int i = 0; i < 400; ++i) {  // as recorded in the game: later pictures come with the field of view we set
+        heli.place[1] += 0.02f;
+        f = camera(0);
+        f.place[1] = heli.place[1] + 1;
+        f.place[2] += float(0.05 * std::sin(i * 0.11));
+        w.set(average.at, 0, 0, 0, 1);
+        store(&f, i % 50 < 40 ? 54 : w.fov);
+        const float z = f.place[2];
+        store(&f, f.fov);
+        sway = std::max({sway, std::fabs(f.place[2] - 5.0), std::fabs(double(f.place[2] - z)) * 1000});
+    }
+    check(sway < 0.01, "  also in pictures that come with our own field of view, m", sway);
+    int twice = 0;
+    for (int i = 0; i < 40; ++i) {  // half of the sway: a copy that is moved again would go further
+        f = camera(0);
+        f.place[1] = heli.place[1] + 1;
+        f.place[2] += float(0.001 * i);
+        w.set(average.at, 0, 0, 0, 0.5);
+        w.fov = Wanted::mark(105);  // more than the game's own cameras may have
+        store(&f, i % 2 ? 54 : w.fov);
+        const Frame first = f;
+        store(&f, i % 3 ? f.fov : 54);
+        twice += std::memcmp(first.place, f.place, sizeof f.place) != 0 || f.fov != w.fov;
+        twice +=
+            std::fabs(f.place[2] - (5 + average.at[2] - 1 + 0.001 * i) + (0.001 * i + average.at[2] - 1) / 2) > 1e-4;
+    }
+    check(!twice, "  and each of them only once, with a wide field of view too", twice);
+    w.fov = Wanted::mark(75);
     f = camera(0);
     f.place[1] = heli.place[1] + 1;
     f.place[2] = 5.05f;

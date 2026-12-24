@@ -108,8 +108,10 @@ private:
     static constexpr uint64_t kMode = 0x98, kAsked = 0xA8;
     static constexpr int32_t kOutside = 0, kFirst = 2;
     static constexpr const wchar_t* kPage = L"AVIATOR_VIEW";  // lives as long as the game, unlike the plugin
-    static constexpr uint32_t kMagic = 0x32564941;            // "AIV" and which version of the code is in it
+    static constexpr uint32_t kMagic = 0x33564941;            // "AIV" and which version of the code is in it
     static constexpr size_t kShiftAt = 0x80, kWantedAt = 0x200, kMagicAt = 0x300;
+    static_assert(kShiftAt + view::kShiftSize <= kWantedAt && kWantedAt + sizeof(view::Wanted) <= kMagicAt &&
+                  kMagicAt + sizeof kMagic <= kWantedAt + view::kDoneAfter);
 
     uint64_t image_ = 0, component_ = 0;
     uint8_t* page_ = nullptr;
@@ -161,6 +163,7 @@ private:
         view::writeCatch(page_, image_ + kSwitch);
         view::writeShift(page_ + kShiftAt, uint64_t(page_ + kWantedAt), image_ + kStore + sizeof store);
         new (page_ + kWantedAt) view::Wanted;
+        new (page_ + kWantedAt + view::kDoneAfter) view::Done;
         std::memcpy(page_ + kMagicAt, &kMagic, sizeof kMagic);
         FlushInstructionCache(GetCurrentProcess(), page_, 0x1000);
         if (!hook()) return false;
