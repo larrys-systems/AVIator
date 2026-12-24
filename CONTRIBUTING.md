@@ -27,6 +27,7 @@ powershell -ExecutionPolicy Bypass -File tools\build.ps1 -TestOnly
 ## Rules of thumb
 
 - Format C++ with clang-format 23 (`.clang-format`). GitHub checks it.
+- Whenever you add or change a feature, ask whether sounds, controls (keyboard and gamepad) and the display need to change with it. The checklist is in [AGENTS.md](AGENTS.md).
 - Add a new setting to the table in `settings.h`, to `AVIator.ini` and, if a flight model or system needs it, to `Plugin::applySettings`.
 - The "Combat" preset must stay equal to the default settings.
 - Self-levelling and auto hover never switch on by themselves.
