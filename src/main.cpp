@@ -1,5 +1,6 @@
 // AVIator.asi: helicopter physics for GTA 6 (GTA VI), a plugin for ViceHook 0.3.2 and newer.
-// No game code or files are changed. game/memory.h reads two lists of the game; game/tank.h writes one number, the fuel.
+// No game files are changed. game/memory.h reads two lists of the game, game/tank.h writes the fuel. The game's code is
+// changed in memory in two places, only for first person: game/pilot_camera.h.
 #include "plugin/plugin.h"
 
 static Plugin g_plugin;
@@ -16,6 +17,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD why, LPVOID) {
     } else if (why == DLL_PROCESS_DETACH) {
         keyboardHandlerUnregister(onKey);
         scriptUnregister(module);
+        g_plugin.unload();
     }
     return TRUE;
 }

@@ -62,6 +62,7 @@ class Plugin {
 public:
     KeyQueue keys;
     [[noreturn]] void run();
+    void unload() { camera_.unload(); }  // no native functions work any more
 
 private:
     // ---- what it is made of ----
@@ -184,7 +185,7 @@ private:
     bool sense(fl::Sense& s);
     void coldStart(fl::Sense& s, fl::V3 pos);
     void vibrate(const fl::Sense& s);
-    void firstPerson(const fl::Sense& s, fl::V3 pos);
+    void firstPerson();
     void testFailures(const fl::Sense& s);
     void runSystems(fl::Sense& s, fl::V3 pos);
     void takeHits(const fl::Sense& s, fl::V3 pos, bool bird);

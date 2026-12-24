@@ -132,25 +132,9 @@ enum Native : uint64_t {
     GET_ENTITY_MAX_HEALTH = 0x92E8F3C3EA28A89F,   // entity, bool. A whole number
     GET_ENTITY_HEALTH = 0x158C3F087DC97878,       // a whole number
     SET_ENTITY_HEALTH = 0x742054EA53D89812,       // entity, int, entity, bool, bool
-    CREATE_CAMERA = 0x15B993B9A8320786,           // joaat of a name, bool. Its number
     DESTROY_CAM = 0x2802AEBAB1981F49,             // camera, bool
-    DOES_CAM_EXIST = 0x89B028FBEAC52BA8,
-    SET_CAM_ACTIVE = 0x9EC7FF3778D6A435,        // camera, bool
-    SET_CAM_COORD = 0x611B6219061182BE,         // camera, place, bool
-    SET_CAM_ROT = 0xF52878E69C20597E,           // camera, radians, order, bool
-    SET_CAM_FOV = 0x77262BD6D89991A6,           // camera, degrees
-    SET_CAM_NEAR_CLIP = 0x8D59EC9B56DBFD7D,     // camera, metres
-    ATTACH_CAM_TO_ENTITY = 0x904F5A6D023F2080,  // camera, entity, offset, bool: along the entity's axes
-    DETACH_CAM = 0x14AA6AA9FA4BE224,
-    RENDER_SCRIPT_CAMS = 0x1B6BD1B0CCD7EE98,  // bool, bool, int, bool, bool, int
-    IS_CAM_RENDERING = 0x3AC92C60BBEA0759,
-    IS_GAMEPLAY_CAM_RENDERING = 0xB7CB1BED799F158E,
-    SET_CAM_CONTROLS_MINI_MAP_HEADING = 0x59FFED67E470C31A,  // camera, bool
-    GET_FINAL_RENDERED_CAM_COORD = 0x13D4BE90ACAD1FDA,
-    GET_GAMEPLAY_CAM_ROT = 0xA7D6A859FDAD2D4A,               // order. Radians
-    GET_ENTITY_BONE_INDEX_BY_NAME = 0x3893EDB145357016,      // entity, joaat of a name
-    GET_WORLD_POSITION_OF_ENTITY_BONE = 0xCB97E35A7D305AF1,  // entity, index
-    SET_ENTITY_VISIBLE = 0x37B27ED0E86B4B03,                 // entity, bool
+    RENDER_SCRIPT_CAMS = 0x1B6BD1B0CCD7EE98,      // bool, bool, int, bool, bool, int
+    SET_ENTITY_VISIBLE = 0x37B27ED0E86B4B03,      // entity, bool
 };
 constexpr uint32_t joaat(const char* s) {  // how the game turns a name into a number
     uint32_t h = 0;

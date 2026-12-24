@@ -27,7 +27,7 @@ AVIator is a realistic helicopter mod for GTA 6 (GTA VI) story mode on PC. It re
 
 ## Requirements
 
-- GTA 6 (GTA VI), build 1.0.2.1. On other builds, traffic warnings and the game's own fuel gauge switch off. If a function the flight model needs is missing, AVIator says so and stays off.
+- GTA 6 (GTA VI), build 1.0.2.1. On other builds, first person, traffic warnings and the game's own fuel gauge switch off. If a function the flight model needs is missing, AVIator says so and stays off.
 - [ViceHook](https://github.com/0x000NULL/vicehook) 0.3.2 or newer
 
 Use it in offline story mode only.

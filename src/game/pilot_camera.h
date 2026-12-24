@@ -1,227 +1,274 @@
-// First person: a camera of our own at the pilot's head, fixed to the helicopter.
+// First person: the game's own, which GTA VI has but doesn't offer, with a field of view and a place of the eye you can
+// set. A camera of our own can't do it: scripts miss frames, and in each of them the view would stand still.
 //
-// It hangs on the helicopter (ATTACH_CAM_TO_ENTITY), because a place in the world is a frame old when it is drawn: more
-// than a metre at full speed. If the game turns out not to do that, the camera is put where the eye will be.
+// Only on build 1.0.2.1, and only if every byte is as expected:
+//   - The game keeps the view in a component: +0x98 the view now (0 outside, 2 first person), +0xA8 the one asked for
+//     (-1 none; that doesn't switch back, 0 does). To find it, one call that passes it along is sent through our code
+//     for a moment. Found by ChuangHoward902 (gta6-fov-wheel) and Kerosene, see THIRD_PARTY.md.
+//   - Every camera is copied by one function. Its store of the field of view jumps to our code, see view_code.h. That
+//     stays until the game is closed, and does nothing while first person is off.
 #pragma once
+#include <windows.h>
 #include <algorithm>
-#include <cmath>
-#include "display/pilot_view.h"
+#include <cwchar>
+#include "game/memory.h"
 #include "game/vicehook.h"
+#include "game/view_code.h"
 
 namespace game {
 
 class PilotCamera {
 public:
     struct In {
-        Ent heli, ped;
-        fl::M3 m;  // the helicopter's axes
-        fl::V3 pos, vel;
-        double dt = 0, shake = 0;
-        view::Seat seat;
-        double fov = 65, back = 0;
-        double lookSpeed = 1;
-        double nearest = 0.25;  // metres: what is closer to the eye isn't drawn, or you'd see your own head from inside
-        bool invert = false, body = true;
-        double stickLeft = 0, stickUp = 0;  // the gamepad's right stick, -1..1
-        bool pad = false;                   // you fly with the gamepad
-        bool stickMoves = false;            // its right stick is read directly and not in the middle
-        bool stickRead = false;
+        double fov = 65, forward = 0, side = 0, up = 0;
     };
-    bool possible = false;
 
-    void init() {
-        possible = true;
-        for (uint64_t n : {CREATE_CAMERA, DESTROY_CAM, DOES_CAM_EXIST, SET_CAM_ACTIVE, SET_CAM_COORD, SET_CAM_ROT,
-                           SET_CAM_FOV, RENDER_SCRIPT_CAMS, IS_CAM_RENDERING, GET_FINAL_RENDERED_CAM_COORD})
-            possible = possible && nativeExists(n);
-        if (!possible) log("first person: not possible in this game version");
-        hang_ = nativeExists(ATTACH_CAM_TO_ENTITY);
-        // Reloaded while it was on: the old camera would stay for good, and so would a hidden pilot.
-        wchar_t b[16] = L"";
-        if (possible && GetEnvironmentVariableW(kLeft, b, 16)) {
-            cam_ = int(std::wcstol(b, nullptr, 10));
-            hidden_ = true;
-            if (yes(DOES_CAM_EXIST, cam_)) {
-                ped_ = call<Ent>(PLAYER_PED_ID);
-                log("first person: takes back the camera from before the reload");
-                stop();
-            }
-            forget();
-        }
+    void init(uint32_t build, void* base) {
+        dropOldCamera();
+        image_ = memory::imageOf(build, base);
+        ready_ = image_ && known();
+        if (!ready_) log("first person: not possible in this game version, or another mod has changed the camera");
     }
-    bool on() const { return cam_ >= 0; }
-    void again() { failed_ = lost_ = false; }  // you pressed the key, or got in
 
-    void tick(const In& in, DWORD now) {
-        if (!possible || failed_) return;
-        if (lost_) {  // something else took the view: a cutscene, Kerosene's free camera. Wait until it's over
-            if (!nativeExists(IS_GAMEPLAY_CAM_RENDERING) || !yes(IS_GAMEPLAY_CAM_RENDERING)) return;
-            lost_ = false;
+    // Every frame, whether it is on or not.
+    void settle(DWORD now) {
+        if (!restoring_) return;
+        int32_t mode = 0;
+        if (!isComponent(component_) || !get(kMode, mode)) {
+            restoring_ = false;
+            return;
         }
-        if (!on() && !start(in, now)) return;
-        if (in.body == hidden_) hide(!in.body);
-        findHead(in);
-        turnHead(in);
-        time_ += in.dt;
-        fl::M3 m = in.m;  // as it will be when this frame is drawn
-        if (const fl::V3 w = view::turned(was_, in.m); fl::len(w) < 0.2) m.turn(w);
-        was_ = in.m;
-        const view::Shot s = view::shot(m, head_, in.seat, look_, in.shake, time_);
-        if (hang_)
-            call<uint64_t>(ATTACH_CAM_TO_ENTITY, cam_, in.heli, vec(s.eye), 1);
+        if (mode == kFirst && !due(now, restoreBy_)) return;  // still on its way
+        int32_t asked = 0;
+        if (get(kAsked, asked) && asked == kOutside) set(kAsked, before_);
+        restoring_ = false;
+    }
+
+    void tick(const In& in, Ent ped, DWORD now) {
+        if (ready_ && !page_ && !page()) {  // not before you use it: until then the game's code stays as it is
+            page_ = nullptr;
+            ready_ = false;
+            log("first person: another mod has changed the camera");
+        }
+        if (!ready_) {
+            if (!told_) showNotification("AVIator: first person doesn't work with this game version");
+            told_ = true;
+            return;
+        }
+        if (!find(now)) return;
+        int32_t mode = 0, asked = 0;
+        if (!get(kMode, mode) || !get(kAsked, asked)) return;
+        if (!on_) {
+            on_ = true;
+            since_ = now;
+            checked_ = false;
+            if (!restoring_) before_ = asked;
+            restoring_ = false;
+        }
+        if (asked != kFirst) set(kAsked, kFirst);
+        view::Wanted& w = wanted();
+        w.fov = view::Wanted::mark(in.fov);
+        w.from = 20;
+        w.to = 89;  // 90 is what mirrors and light probes have
+        if (far_)
+            w.eye(0, 0, 0);
         else
-            call<uint64_t>(SET_CAM_COORD, cam_, vec(in.pos + in.vel * in.dt + m.toWorld(s.eye)), 0);
-        call<uint64_t>(SET_CAM_ROT, cam_, vec(view::angles(s.m)), 2, 0);
-        call<uint64_t>(SET_CAM_FOV, cam_, float(in.fov));
-        if (nativeExists(SET_CAM_NEAR_CLIP)) call<uint64_t>(SET_CAM_NEAR_CLIP, cam_, float(in.nearest));
-        watch(in, in.pos + in.m.toWorld(s.eye), now);
+            w.eye(in.side, in.forward, in.up);
+        w.on = mode == kFirst;
+        if (!checked_ && now - since_ > 1500) check(in, ped, mode);
     }
+    void again() { far_ = false; }
 
     void stop() {
-        if (!on()) return;
-        if (!lost_) call<uint64_t>(RENDER_SCRIPT_CAMS, 0, 0, 0, 1, 0, 0);
-        call<uint64_t>(SET_CAM_ACTIVE, cam_, 0);
-        call<uint64_t>(DESTROY_CAM, cam_, 0);
-        if (hidden_) hide(false);
-        cam_ = -1;
-        forget();
+        if (page_) wanted().on = 0;
+        if (armed_) disarm();
+        if (!on_) return;
+        on_ = false;
+        int32_t asked = 0;
+        if (before_ == kFirst || !isComponent(component_) || !get(kAsked, asked) || asked != kFirst) return;
+        set(kAsked, before_ >= 0 ? before_ : kOutside);
+        restoring_ = before_ < 0;
+        restoreBy_ = GetTickCount() + 2000;
     }
+    // The plugin is unloaded: memory only, no native functions. Asking for the outside view may stay, it is the normal one.
+    void unload() { stop(); }
 
 private:
-    static constexpr const wchar_t* kLeft = L"AVIATOR_CAMERA";  // lives as long as the game, unlike the plugin
-    bool hang_ = false, failed_ = false, lost_ = false, hidden_ = false;
-    bool drawn_ = false, checked_ = false;  // it was on the screen, and in the right place
-    int cam_ = -1;
-    Ent ped_;
-    DWORD since_ = 0, seen_ = 0;
-    fl::M3 was_;
-    fl::V3 head_;
-    bool haveHead_ = false;
-    double time_ = 0;
-    view::Look look_;
-    bool follow_ = false;  // the mouse gets here through the game's camera, not as a control
-    double followed_ = 0, side_ = 0;
-    view::MouseGain gain_;
-    double most_ = 0;  // the largest number the control gave
+    static constexpr uint64_t kCall = 0x04224457, kSwitch = 0x00AA00F0, kClass = 0x065B7D70, kUpdate = 0x042240E0,
+                              kStore = 0x053AFAC5, kFinal = 0x0A02CF40;  // kFinal: the camera on the screen
+    static constexpr uint64_t kMode = 0x98, kAsked = 0xA8;
+    static constexpr int32_t kOutside = 0, kFirst = 2;
+    static constexpr const wchar_t* kPage = L"AVIATOR_VIEW";  // lives as long as the game, unlike the plugin
+    static constexpr uint32_t kMagic = 0x31564941;
+    static constexpr size_t kShiftAt = 0x80, kWantedAt = 0x200, kMagicAt = 0x300;
 
-    static void forget() { SetEnvironmentVariableW(kLeft, nullptr); }
+    uint64_t image_ = 0, component_ = 0;
+    uint8_t* page_ = nullptr;
+    bool ready_ = false, told_ = false, armed_ = false, on_ = false, restoring_ = false;
+    bool checked_ = false, far_ = false;
+    int32_t before_ = -1;
+    DWORD since_ = 0, restoreBy_ = 0, nextLook_ = 0;
 
-    bool start(const In& in, DWORD now) {
-        const int cam = call<int>(CREATE_CAMERA, joaat("DEFAULT_SCRIPTED_CAMERA"), 0);
-        if (cam < 0) {
-            fail("the game gives us no camera");
-            return false;
+    view::Wanted& wanted() { return *reinterpret_cast<view::Wanted*>(page_ + kWantedAt); }
+    template <class T>
+    bool get(uint64_t at, T& v) const {
+        return memory::read(component_ + at, &v, sizeof v);
+    }
+    bool set(uint64_t at, int32_t v) const { return memory::write(component_ + at, &v, sizeof v); }
+
+    template <size_t N>
+    bool same(uint64_t at, const uint8_t (&bytes)[N]) const {
+        uint8_t now[N];
+        return memory::read(image_ + at, now, N) && !std::memcmp(now, bytes, N);
+    }
+    bool known() const {
+        static constexpr uint8_t call[] = {0x48, 0x89, 0xF1, 0xE8, 0x94, 0xBC, 0x87, 0xFC, 0x48, 0x89, 0xF1};
+        static constexpr uint8_t change[] = {0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x89, 0xCE, 0x8B,
+                                             0x89, 0xA4, 0x00, 0x00, 0x00, 0x8B, 0x9E, 0xA8, 0x00, 0x00, 0x00};
+        static constexpr uint8_t compare[] = {0x83, 0xBE, 0x98, 0x00, 0x00, 0x00, 0x02};
+        uint64_t update = 0;
+        return same(kCall - 3, call) && same(kSwitch, change) && same(kSwitch + 0x41, compare) &&
+               memory::read(image_ + kClass + 5 * 8, &update, 8) && update == image_ + kUpdate;
+    }
+
+    // Our page: the one from before a reload, or a new one within reach of the game's code.
+    bool page() {
+        wchar_t b[32] = L"";
+        uint32_t magic = 0;
+        if (GetEnvironmentVariableW(kPage, b, 32)) {
+            const uint64_t at = std::wcstoull(b, nullptr, 16);
+            if (memory::read(at + kMagicAt, &magic, sizeof magic) && magic == kMagic && jumpsTo(at + kShiftAt)) {
+                page_ = reinterpret_cast<uint8_t*>(at);
+                wanted().on = 0;
+                return true;
+            }
         }
-        cam_ = cam;
-        ped_ = in.ped;
-        SetEnvironmentVariableW(kLeft, std::to_wstring(cam).c_str());
-        call<uint64_t>(SET_CAM_ACTIVE, cam_, 1);
-        if (nativeExists(SET_CAM_CONTROLS_MINI_MAP_HEADING)) call<uint64_t>(SET_CAM_CONTROLS_MINI_MAP_HEADING, cam_, 1);
-        call<uint64_t>(RENDER_SCRIPT_CAMS, 1, 0, 0, 1, 0, 0);
-        since_ = seen_ = now;
-        drawn_ = checked_ = haveHead_ = hidden_ = false;
-        was_ = in.m;
-        followed_ = 0;
-        look_.reset();
-        gameTurned();  // from here on
+        static constexpr uint8_t store[] = {0xC5, 0xFA, 0x11, 0x41, 0x50};  // vmovss [rcx+50h], xmm0
+        if (!same(kStore, store) || !(page_ = nearby())) return false;
+        view::writeCatch(page_, image_ + kSwitch);
+        view::writeShift(page_ + kShiftAt, uint64_t(page_ + kWantedAt), image_ + kStore + sizeof store);
+        new (page_ + kWantedAt) view::Wanted;
+        std::memcpy(page_ + kMagicAt, &kMagic, sizeof kMagic);
+        FlushInstructionCache(GetCurrentProcess(), page_, 0x1000);
+        if (!hook()) return false;
+        std::swprintf(b, 32, L"%llx", (unsigned long long)page_);
+        SetEnvironmentVariableW(kPage, b);
+        log("first person: ready");
         return true;
     }
-    void fail(const char* why) {
-        log("first person: off, %s", why);
-        showNotification("AVIator: first person doesn't work here");
-        stop();
-        failed_ = true;
+    bool jumpsTo(uint64_t to) const {
+        uint8_t op = 0;
+        int32_t by = 0;
+        const uint64_t at = image_ + kStore;
+        return memory::read(at, &op, 1) && op == 0xE9 && memory::read(at + 1, &by, 4) && at + 5 + by == to;
     }
-    void hide(bool yesHide) {
-        hidden_ = yesHide;
-        if (nativeExists(SET_ENTITY_VISIBLE)) call<uint64_t>(SET_ENTITY_VISIBLE, ped_, yesHide ? 0 : 1);
-    }
-
-    // The head, from the helicopter. It follows the pilot slowly, so the view doesn't nod with every movement.
-    void findHead(const In& in) {
-        const fl::V3 seat = v3(call<Vec>(GET_OFFSET_IN_WORLD, in.ped, Vec{}));
-        fl::V3 head = seat + in.m.u * 0.62;
-        const char* from = "guessed from the seat";
-        if (nativeExists(GET_ENTITY_BONE_INDEX_BY_NAME) && nativeExists(GET_WORLD_POSITION_OF_ENTITY_BONE)) {
-            const int n = call<int>(GET_ENTITY_BONE_INDEX_BY_NAME, in.ped, joaat("SKEL_Head"));
-            const fl::V3 bone = n < 0 ? seat : v3(call<Vec>(GET_WORLD_POSITION_OF_ENTITY_BONE, in.ped, n));
-            const double up = fl::dot(bone - seat, in.m.u);
-            if (fl::finite(bone) && fl::len(bone - seat) < 1.2 && up > 0.35 && up < 1.1) {
-                head = bone + in.m.u * 0.07;  // the bone is where the skull begins
-                from = "the head bone";
+    uint8_t* nearby() const {
+        const uint64_t at = image_ + kStore, step = 0x10000, reach = 0x70000000;
+        for (uint64_t d = step; d < reach; d += step)
+            for (const uint64_t a : {(at - d) & ~(step - 1), (at + d) & ~(step - 1)}) {
+                MEMORY_BASIC_INFORMATION m;
+                if (a > at + reach || !VirtualQuery(reinterpret_cast<void*>(a), &m, sizeof m) || m.State != MEM_FREE)
+                    continue;
+                if (void* p = VirtualAlloc(reinterpret_cast<void*>(a), 0x1000, MEM_RESERVE | MEM_COMMIT,
+                                           PAGE_EXECUTE_READWRITE))
+                    return static_cast<uint8_t*>(p);
             }
+        return nullptr;
+    }
+    // Both changes are made in one go: a game thread sees the old code or the new, never half of it.
+    bool hook() {
+        const uint64_t at = image_ + kStore, block = at & ~uint64_t(15);
+        const int32_t by = int32_t(int64_t(uint64_t(page_ + kShiftAt)) - int64_t(at + 5));
+        void* p = reinterpret_cast<void*>(block);
+        DWORD old = 0;
+        if (at + 5 > block + 16 || !VirtualProtect(p, 16, PAGE_EXECUTE_READWRITE, &old)) return false;
+        uint64_t was[2], next[2];
+        std::memcpy(was, p, 16);
+        for (bool done = false; !done;) {
+            std::memcpy(next, was, 16);
+            auto* b = reinterpret_cast<uint8_t*>(next) + (at - block);
+            *b = 0xE9;
+            std::memcpy(b + 1, &by, 4);
+            __asm__ __volatile__("lock cmpxchg16b %1"
+                                 : "=@ccz"(done), "+m"(*static_cast<unsigned __int128*>(p)), "+a"(was[0]), "+d"(was[1])
+                                 : "b"(next[0]), "c"(next[1])
+                                 : "memory");
         }
-        const fl::V3 at = in.m.toBody(head - in.pos);
-        if (!fl::finite(at) || fl::len(at) > 15) return;
-        if (!haveHead_ || fl::len(at - head_) > 0.8) {
-            if (!haveHead_) log("first person: head at %.2f %.2f %.2f, %s", at.x, at.y, at.z, from);
-            head_ = at;
-            haveHead_ = true;
-        } else
-            head_ = head_ + (at - head_) * std::min(1.0, in.dt / 0.5);
+        VirtualProtect(p, 16, old, &old);
+        FlushInstructionCache(GetCurrentProcess(), p, 16);
+        return true;
+    }
+    bool callGoes(uint64_t to) const {
+        const int32_t by = int32_t(int64_t(to) - int64_t(image_ + kCall + 5));
+        void* p = reinterpret_cast<void*>(image_ + kCall + 1);  // on a multiple of 8
+        DWORD old = 0;
+        if (!VirtualProtect(p, 4, PAGE_EXECUTE_READWRITE, &old)) return false;
+        InterlockedExchange(static_cast<volatile LONG*>(p), by);
+        VirtualProtect(p, 4, old, &old);
+        FlushInstructionCache(GetCurrentProcess(), p, 4);
+        return true;
     }
 
-    void turnHead(const In& in) {
-        double left = in.stickLeft * 150 * in.dt, up = in.stickUp * 100 * in.dt;
-        const double game = gameTurned();
-        // A stick that rests leaves the control to the mouse, also while you fly with the gamepad.
-        if (!in.stickMoves) {
-            const double lr = call<float>(GET_CONTROL_NORMAL, 0, joaat("INPUT_LOOK_LR")),
-                         ud = call<float>(GET_CONTROL_NORMAL, 0, joaat("INPUT_LOOK_UD"));
-            const bool mouse = !in.pad || in.stickRead;
-            if (std::isfinite(lr) && std::isfinite(ud)) {
-                most_ = std::max({most_, std::fabs(lr), std::fabs(ud)});
-                if (mouse && gain_.tick(lr, game))
-                    log("first person: the mouse turns %.0f degrees for 1, largest so far %.3f", gain_.value, most_);
-                // The mouse says how far, a stick how fast.
-                left -= lr * (mouse ? gain_.value : 150 * in.dt);
-                up -= ud * (mouse ? gain_.value : 100 * in.dt);
+    // ---- the component ----
+    bool isComponent(uint64_t at) const {
+        uint64_t its = 0;
+        return memory::read(at, &its, sizeof its) && its == image_ + kClass;
+    }
+    bool arm() {
+        static constexpr uint8_t call[] = {0xE8, 0x94, 0xBC, 0x87, 0xFC};
+        if (!same(kCall, call)) return false;  // Kerosene is looking for it just now
+        *reinterpret_cast<volatile uint64_t*>(page_ + view::kCaught) = 0;
+        return armed_ = callGoes(uint64_t(page_));
+    }
+    void disarm() {
+        if (callGoes(image_ + kSwitch)) armed_ = false;
+    }
+    // The game makes a new one now and then (another character, a loaded game), so it is looked for again.
+    bool find(DWORD now) {
+        if (component_ && !isComponent(component_)) component_ = 0;
+        if (armed_) {
+            const uint64_t c = *reinterpret_cast<volatile uint64_t*>(page_ + view::kCaught);
+            if (c && isComponent(c)) {
+                disarm();
+                nextLook_ = now + 5000;
+                if (c != component_) {
+                    component_ = c;
+                    on_ = restoring_ = false;
+                }
             }
-        }
-        if (most_ < 1e-4 && !in.stickMoves) followGame(in, left);
-        look_.tick(left * in.lookSpeed, up * in.lookSpeed * (in.invert ? -1 : 1), in.back, in.dt);
-    }
-    double gameTurned() {  // the game's own camera, degrees to the left since the last frame
-        if (!nativeExists(GET_GAMEPLAY_CAM_ROT)) return 0;
-        const double z = call<Vec>(GET_GAMEPLAY_CAM_ROT, 2).z, by = std::remainder(z - side_, 2 * fl::kPi) / fl::kDeg;
-        side_ = z;
-        return by;
-    }
-    // Only if the control stays silent, and from 60 degrees on: less than that the game's camera also turns by itself.
-    void followGame(const In& in, double& left) {
-        if (!nativeExists(GET_GAMEPLAY_CAM_ROT)) return;
-        const double side = std::remainder(side_ - std::atan2(-in.m.f.x, in.m.f.y), 2 * fl::kPi) / fl::kDeg;
-        if (!std::isfinite(side)) return;
-        if (!follow_ && std::fabs(side) > 60) {
-            follow_ = true;
-            log("first person: no mouse control, the view follows the game's camera");
-        }
-        if (follow_) left += std::remainder(side - followed_, 360);
-        followed_ = side;
+        } else if (!component_ || due(now, nextLook_))
+            arm();
+        return component_ != 0;
     }
 
-    // Is it on the screen, and where it should be?
-    void watch(const In& in, fl::V3 eye, DWORD now) {
-        if (yes(IS_CAM_RENDERING, cam_)) {
-            if (!drawn_) log("first person: on");
-            drawn_ = true;
-            seen_ = now;
-        } else if (now - seen_ > 1000) {
-            if (!drawn_) return fail("the game doesn't show our camera");
-            log("first person: something else has the view");
-            lost_ = true;
-            return stop();
-        }
-        if (checked_ || !drawn_ || now - since_ < 700) return;
+    // Does the screen show what was asked for, and is the eye near the pilot?
+    void check(const In& in, Ent ped, int32_t mode) {
         checked_ = true;
-        const double off = fl::len(v3(call<Vec>(GET_FINAL_RENDERED_CAM_COORD)) - eye);
-        log("first person: the camera is %.2f m from the eye at %.0f m/s, %s", off, fl::len(in.vel),
-            hang_ ? "fixed to the helicopter" : "placed by hand");
-        if (hang_ && !(off < 1.5 + fl::len(in.vel) * 0.1)) {
-            hang_ = checked_ = false;
-            since_ = now;
-            if (nativeExists(DETACH_CAM)) call<uint64_t>(DETACH_CAM, cam_);
-        }
+        uint8_t f[sizeof(view::Frame)] = {};
+        if (!memory::read(image_ + kFinal, f, sizeof f)) return;
+        float fov = 0;
+        std::memcpy(&fov, f + offsetof(view::Frame, fov), sizeof fov);
+        const fl::V3 at = memory::place(f + offsetof(view::Frame, place)),
+                     me = v3(call<Vec>(GET_OFFSET_IN_WORLD, ped, Vec{}));
+        const double off = fl::len(at - me);
+        log("first person: view %d (2 is right), %.1f degrees of %.0f, the eye is %.2f m from the pilot's seat", mode,
+            fov, in.fov, off);
+        if (mode != kFirst || off < 6) return;  // up to 3 m at full speed: this picture is a frame old
+        log("first person: the eye is too far away, it stays where the game puts it");
+        far_ = true;
+    }
+
+    // Until 2026-12-24 there was a camera of our own. Reloaded while it was on, it would stay for good.
+    static void dropOldCamera() {
+        wchar_t b[16] = L"";
+        if (!GetEnvironmentVariableW(L"AVIATOR_CAMERA", b, 16)) return;
+        SetEnvironmentVariableW(L"AVIATOR_CAMERA", nullptr);
+        if (!nativeExists(RENDER_SCRIPT_CAMS) || !nativeExists(DESTROY_CAM) || !nativeExists(SET_ENTITY_VISIBLE))
+            return;
+        call<uint64_t>(RENDER_SCRIPT_CAMS, 0, 0, 0, 1, 0, 0);
+        call<uint64_t>(DESTROY_CAM, int(std::wcstol(b, nullptr, 10)), 0);
+        call<uint64_t>(SET_ENTITY_VISIBLE, call<Ent>(PLAYER_PED_ID), 1);
+        log("first person: the camera from before the reload is gone");
     }
 };
 

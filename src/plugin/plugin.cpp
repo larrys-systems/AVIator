@@ -59,7 +59,7 @@ void Plugin::init() {
     birds_.init();
     shaker_.init();
     pad_.init();
-    camera_.init();
+    camera_.init(getGameVersion(), getGameBase());
     shots_.init();
     speaker_.load(SettingsStore::folder() + L"sounds\\");
     tank_.init(getGameVersion(), getGameBase());
@@ -89,6 +89,7 @@ void Plugin::frame() {
     if (!vehicle_.ok()) onFoot_ = true;
     if (!cfg_.on(cfg::ManualStart) || !cfg_.on(cfg::Enabled)) leftRunning_.forget();
     leftRunning_.tick(now_);
+    camera_.settle(now_);
     if (!heli_) return speaker_.start(nullptr);
 
     // Held in place by something else (noclip, a cutscene): leave it alone, and start fresh afterwards.
@@ -142,7 +143,7 @@ void Plugin::frame() {
     if (pilot_.gameRotorDead || !s.rotor) s.engine = false;  // for the display and the voice
     guardEngine(s);
     vibrate(s);
-    firstPerson(s, pos);
+    firstPerson();
     logHover(s);
     screen_.draw(cockpit_.tick(s, pos, rest_, cold_), scanner_.radar);
     logFlight(s, active);
@@ -551,35 +552,10 @@ void Plugin::vibrate(const fl::Sense& s) {
     shaker_.tick(v * cfg_[cfg::CameraShake], v * cfg_[cfg::PadShake], now_);
 }
 
-void Plugin::firstPerson(const fl::Sense& s, fl::V3 pos) {
+void Plugin::firstPerson() {
     if (!cfg_.on(cfg::FirstPerson)) return camera_.stop();
-    PilotCamera::In in;
-    in.heli = vehicle_;
-    in.ped = call<Ent>(PLAYER_PED_ID);
-    in.m = s.m;
-    in.pos = pos;
-    in.vel = s.vel;
-    in.dt = s.dt;
-    in.shake = vibration_.level * cfg_[cfg::CameraShake];
-    in.seat = {cfg_[cfg::ViewForward], cfg_[cfg::ViewSide], cfg_[cfg::ViewHeight], cfg_[cfg::ViewTilt]};
-    in.fov = cfg_[cfg::ViewFov];
-    in.back = cfg_[cfg::ViewBack];
-    in.lookSpeed = cfg_[cfg::ViewSpeed];
-    in.invert = cfg_.on(cfg::ViewInvert);
-    in.body = cfg_.on(cfg::ViewBody);
-    in.nearest = cfg_[cfg::ViewNear];
-    in.pad = inUse_.pad;
-    in.stickRead = cfg_.on(cfg::PadRead) && inUse_.pad;
-    in.stickMoves = in.stickRead && std::hypot(pad_.now.rx, pad_.now.ry) > 0.1 * 32767;
-    if (in.stickMoves) {
-        const auto part = [](int v) {
-            const double a = std::fabs(v / 32767.0);
-            return std::copysign(fl::clamp((a - 0.15) / 0.8, 0, 1), v);
-        };
-        if (!cfg_.on(cfg::PadPedals)) in.stickLeft = -part(pad_.now.rx);  // else it turns the nose
-        in.stickUp = part(pad_.now.ry);
-    }
-    camera_.tick(in, now_);
+    camera_.tick({cfg_[cfg::ViewFov], cfg_[cfg::ViewForward], cfg_[cfg::ViewSide], cfg_[cfg::ViewHeight]},
+                 call<Ent>(PLAYER_PED_ID), now_);
 }
 
 // The failures you ask for. Our physics act them out; the game only knows of lost rotors and tails, see breakParts, and
