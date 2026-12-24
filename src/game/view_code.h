@@ -34,7 +34,7 @@ struct Wanted {
     float still[4] = {};                               // how much of the game's own eye is taken away, 0..1
     float tile[4] = {32, 32, 0, 0};
     float seen[4] = {};  // where the game had the eye, along the helicopter's axes: right, forward, up
-    float reach = 9;     // square metres. What is further from the helicopter isn't its pilot's eye
+    float reach = 9;     // square metres. What is further from the helicopter isn't its pilot's eye, see reachFor
 
     // eye: where it is held. add: how far you moved it. still: 1 held there, 0 goes along with the head.
     void set(const float* eye, double addRight, double addForward, double addUp, double hold) {
@@ -52,6 +52,13 @@ struct Wanted {
 static_assert(offsetof(Wanted, right) == 0x10 && offsetof(Wanted, heli) == 0x40 && offsetof(Wanted, count) == 0x48 &&
               offsetof(Wanted, still) == 0x50 && offsetof(Wanted, tile) == 0x60 && offsetof(Wanted, seen) == 0x70 &&
               offsetof(Wanted, reach) == 0x80);
+
+// How far from the middle of the helicopter the pilot's eye may be, squared. pilot: how far away the pilot sits, metres.
+// In a Cargobob that is more than the 3 m that do for a small one.
+inline float reachFor(double pilot) {
+    const double most = std::isfinite(pilot) && pilot > 1 && pilot < 30 ? pilot + 2 : 3;
+    return float(most * most);
+}
 
 // The places it wrote last. A camera that is in one of them is a copy and isn't moved a second time.
 struct alignas(16) Done {

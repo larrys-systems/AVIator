@@ -562,7 +562,10 @@ void Plugin::firstPerson(const fl::Sense& s) {
     in.heli = tank_.entity();  // runSystems has just looked for it
     in.ahead = s.m.f;
     in.dt = s.dt;
-    camera_.tick(in, call<Ent>(PLAYER_PED_ID), now_);
+    const Ent me = call<Ent>(PLAYER_PED_ID);
+    in.pilot =
+        fl::len(v3(call<Vec>(GET_OFFSET_IN_WORLD, me, Vec{})) - v3(call<Vec>(GET_OFFSET_IN_WORLD, vehicle_, Vec{})));
+    camera_.tick(in, me, now_);
 }
 
 // The failures you ask for. Our physics act them out; the game only knows of lost rotors and tails, see breakParts, and

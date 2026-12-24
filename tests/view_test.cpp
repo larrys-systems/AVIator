@@ -121,6 +121,21 @@ int main() {
     f.place[2] = 40;
     store(&f, 54);
     check(f.fov == 54 && f.place[2] == 40, "a camera far from the helicopter is left alone", f.place[2]);
+    f = camera(0);
+    f.place[1] = heli.place[1] + 6;
+    w.set(eye, 0, 0, 0, 0);
+    store(&f, 43);
+    check(f.fov == 43, "so is a cockpit 6 m ahead while the pilot is thought to sit in the middle", f.fov);
+    w.reach = reachFor(5.7);
+    store(&f, 43);
+    check(std::fabs(f.fov - 75) < 0.02, "but not in a big helicopter, whose pilot sits there", f.fov);
+    f = camera(0);
+    f.place[1] = heli.place[1] + 12;
+    store(&f, 43);
+    check(f.fov == 43, "  and what is further away still is", f.fov);
+    w.reach = reachFor(0.5);
+    check(w.reach == 9 && reachFor(NAN) == 9 && reachFor(500) == 9, "small ones, or an unknown seat: 3 m as before",
+          w.reach);
     average.tick(eye, NAN);
     heli.place[1] = 19;
     w.set(eye, 0, 0, 0, 0);
