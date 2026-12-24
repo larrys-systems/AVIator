@@ -10,24 +10,70 @@ AVIator is a realistic helicopter mod for GTA 6 (GTA VI) story mode on PC. It re
 
 ## Features
 
-- **Flight model** for all nine helicopters: Buzzard, Cargobob, Maverick, Police Maverick, Sea Sparrow, SuperVolito, Swift, Valkyrie and Volatus. No automatic hover or self-levelling unless you ask for it.
-- **Presets** from arcade to real life, and every setting adjustable in the game.
-- **Flight display**: a glass cockpit like in a real helicopter, metric or in knots and feet.
-- **Obstacle radar and traffic warnings**, with "climb" or "descend" before a collision.
-- **Landing guidance** to your map waypoint, with a score after you touch down.
-- **Failures**: tail rotor, engine, hydraulics, fuel leak, a real engine fire, rotors and tails that really come off, and more. Gunfire causes them, too. Test them with a key, or let them happen at random.
-- **Engine-out help** that talks you through an autorotation. It never steers for you.
-- **Fuel, engine heat, wind, rain, ice, birds and thin air at height.** Each can be switched off.
-- **Vibration** in the camera and the gamepad when the helicopter is in trouble.
-- **Cold start and shutdown** by hand, if you like: battery, starter, fuel, throttle, on a panel whose switches move and flash when it is your turn. The engine runs on when you get out.
-- **First person** from the pilot's seat on a key, with the field of view and the position of your eyes adjustable.
-- **Auto hover** on a key, off until you press it.
+Nearly everything here can be adjusted or switched off in the menu.
+
+### Flight model
+
+- All nine helicopters: Buzzard, Cargobob, Maverick, Police Maverick, Sea Sparrow, SuperVolito, Swift, Valkyrie and Volatus.
+- Real mass, momentum, torque and ground cushion. No automatic hover or self-levelling unless you ask for it.
+- **Vortex ring:** sink too fast straight down and you fall in your own rotor wash.
+- **Tail rotor stall:** slow, at high power and with the wind from the left, the nose can start to spin right. Left pedal, less power or more speed stop it.
+- **Thin air:** less lift and engine power the higher you are, so every helicopter has a ceiling.
+- **Passengers have a weight:** a full cabin climbs more slowly and answers later.
+- **Presets** from arcade to real life, and room for one of your own. See [Handling](#handling).
+- **Auto hover** on a key: brakes to a stop and stays over the spot. With it on, the stick moves you slowly.
+
+### Flight display
+
+- **Left panel:** horizon, speed, height, climb and sink, compass, wind, radar altitude, and the way to your waypoint.
+- **Right panel:** radar, rotor speed, torque, engine temperature in °C, fuel, G-force, your controls, and a list of everything that is broken.
+- **Warnings** in the upper middle, the most urgent one first. The rest of the middle stays free.
+- Metric, or knots and feet. Size and background are adjustable, and you can show only the left panel or none.
+
+### Help from the cockpit
+
+- **Obstacle radar** that finds walls and roofs and warns you before you hit them.
+- **Traffic warnings:** other aircraft on the radar, and "climb" or "descend" before a collision.
+- **Landing guidance** down to your map waypoint. It also tells you if the spot is water or uneven.
+- **Landing score** for softness, drift and distance to the waypoint.
+- **Engine-out help** that talks you through an autorotation and shows on the radar how far you can glide. A key lets you practise it.
+
+They only advise. None of them steers for you.
+
+### Failures and damage
+
+- **16 failures to test:** tail rotor broken, whole tail missing, main rotor breaks off, pedals stuck, engine failure, loss of power, overheating, fuel leak, engine fire, damaged rotor blade, hydraulics, gearbox, ice on the rotor, bird strike, displays and radar.
+- **Real breakage:** rotors and tails come off the helicopter and fly away, and an engine fire really burns. Somebody who falls into the main rotor breaks it, too.
+- **Battle damage:** gunfire and explosions that hit you can break something.
+- **Random failures**, off by default: rare, sometimes or often.
+- Land and stand still for 8 seconds, and random failures and battle damage are repaired.
+
+### Engine, fuel and weather
+
+- **Fuel:** the game's own tank. When it is empty, the engine stops. Standing on the ground fills it up.
+- **Engine temperature:** too much power for too long overheats the engine and damages it.
+- **Wind** that follows the game's weather, turbulence, rain and ice.
+- **Birds:** one of the game's own birds in your main rotor can break something.
+- **Cold start and shutdown** by hand, off by default: battery, starter, fuel, throttle. A panel with moving switches shows what is next. The engine runs on when you get out.
+
+### Sound, view and vibration
+
+- **Cockpit voice** for warnings, heights, traffic and landing directions, with chimes and rotor speed tones like in real helicopters.
+- **Start-up noises** made from real recordings, among them a Bell 206, and a click for every switch.
+- **Your choice of sounds:** each callout, chime and tone has its own switch, and you can swap in your own recordings.
+- **First person** through your character's eyes, with adjustable field of view and eye position.
+- **Vibration** in the camera and the gamepad: in a vortex ring, in hard turns, when something is broken or when you are hit.
+
+### Controls and menu
+
+- **Keyboard and gamepad**, both with keys or buttons you can change. The gamepad is read directly, so every bit of stick and trigger counts.
+- **In-game menu** with every setting and a short explanation for each. It works with the gamepad, too, and the helicopter hovers while it is open.
 
 ![Autorotation after an engine failure](docs/engine_out.png)
 
 ## Requirements
 
-- GTA 6 (GTA VI), build 1.0.2.1. On other builds, first person, traffic warnings and the game's own fuel gauge switch off. If a function the flight model needs is missing, AVIator says so and stays off.
+- GTA 6 (GTA VI), build 1.0.2.1. On other builds, first person, traffic warnings, the game's own fuel gauge and rotors or tails that come off don't work. If a function the flight model needs is missing, AVIator says so and stays off.
 - [ViceHook](https://github.com/0x000NULL/vicehook) 0.3.2 or newer
 
 Use it in offline story mode only.
@@ -84,6 +130,8 @@ AVIator follows what you used last, gamepad or keyboard, and the display and the
 | Arcade, Casual | Lighter, and it levels itself |
 | Realistic | W and S move a real power lever, and you get less help |
 | Real life | Like Realistic with almost no help. Also switches on first person and the cold start |
+| GTA original | The game's own physics. The display, the voice and the landing guidance still work |
+| My preset | Your own flight settings, saved from the menu |
 
 If you're falling and W doesn't help, you're in a vortex ring: push the nose forward and fly out of it.
 
