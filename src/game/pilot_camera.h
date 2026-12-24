@@ -21,6 +21,10 @@ class PilotCamera {
 public:
     struct In {
         double fov = 65, forward = 0, side = 0, up = 0;
+        double head = 0;    // how much the view goes along with the head's movements, 0..1
+        uint64_t heli = 0;  // the entity
+        fl::V3 ahead;       // the helicopter's nose
+        double dt = 0;
     };
 
     void init(uint32_t build, void* base) {
@@ -70,14 +74,19 @@ public:
         w.fov = view::Wanted::mark(in.fov);
         w.from = 20;
         w.to = 89;  // 90 is what mirrors and light probes have
-        if (far_)
-            w.eye(0, 0, 0);
-        else
-            w.eye(in.side, in.forward, in.up);
+        w.heli = in.heli;
+        if (w.on && w.count != count_ && lookingAhead(in)) {  // the head moves the eye when it turns, too
+            const bool was = eye_.done();
+            eye_.tick(w.seen, in.dt);
+            if (!was && eye_.done())
+                log("first person: the eye is held at %.3f %.3f %.3f", eye_.at[0], eye_.at[1], eye_.at[2]);
+        }
+        count_ = w.count;
+        w.set(eye_.at, in.side, in.forward, in.up, eye_.known() ? 1 - in.head : 0);
         w.on = mode == kFirst;
         if (!checked_ && now - since_ > 1500) check(in, ped, mode);
     }
-    void again() { far_ = false; }
+    void enter() { eye_ = {}; }  // another seat, or another pilot
 
     void stop() {
         if (page_) wanted().on = 0;
@@ -99,13 +108,15 @@ private:
     static constexpr uint64_t kMode = 0x98, kAsked = 0xA8;
     static constexpr int32_t kOutside = 0, kFirst = 2;
     static constexpr const wchar_t* kPage = L"AVIATOR_VIEW";  // lives as long as the game, unlike the plugin
-    static constexpr uint32_t kMagic = 0x31564941;
+    static constexpr uint32_t kMagic = 0x32564941;            // "AIV" and which version of the code is in it
     static constexpr size_t kShiftAt = 0x80, kWantedAt = 0x200, kMagicAt = 0x300;
 
     uint64_t image_ = 0, component_ = 0;
     uint8_t* page_ = nullptr;
     bool ready_ = false, told_ = false, armed_ = false, on_ = false, restoring_ = false;
-    bool checked_ = false, far_ = false;
+    bool checked_ = false;
+    view::Eye eye_;
+    uint32_t count_ = 0;
     int32_t before_ = -1;
     DWORD since_ = 0, restoreBy_ = 0, nextLook_ = 0;
 
@@ -135,16 +146,18 @@ private:
     bool page() {
         wchar_t b[32] = L"";
         uint32_t magic = 0;
+        bool ours = false;
         if (GetEnvironmentVariableW(kPage, b, 32)) {
             const uint64_t at = std::wcstoull(b, nullptr, 16);
-            if (memory::read(at + kMagicAt, &magic, sizeof magic) && magic == kMagic && jumpsTo(at + kShiftAt)) {
+            if (memory::read(at + kMagicAt, &magic, sizeof magic) && jumpsTo(at + kShiftAt)) {
                 page_ = reinterpret_cast<uint8_t*>(at);
                 wanted().on = 0;
-                return true;
+                if (magic == kMagic) return true;
+                ours = (magic & 0xFFFFFF) == (kMagic & 0xFFFFFF);  // from an older plugin: the jump goes to a new page
             }
         }
         static constexpr uint8_t store[] = {0xC5, 0xFA, 0x11, 0x41, 0x50};  // vmovss [rcx+50h], xmm0
-        if (!same(kStore, store) || !(page_ = nearby())) return false;
+        if ((!ours && !same(kStore, store)) || !(page_ = nearby())) return false;
         view::writeCatch(page_, image_ + kSwitch);
         view::writeShift(page_ + kShiftAt, uint64_t(page_ + kWantedAt), image_ + kStore + sizeof store);
         new (page_ + kWantedAt) view::Wanted;
@@ -241,6 +254,12 @@ private:
         return component_ != 0;
     }
 
+    bool lookingAhead(const In& in) const {
+        float f[3];
+        return memory::read(image_ + kFinal + offsetof(view::Frame, forward), f, sizeof f) &&
+               fl::dot({f[0], f[1], f[2]}, in.ahead) > 0.85;
+    }
+
     // Does the screen show what was asked for, and is the eye near the pilot?
     void check(const In& in, Ent ped, int32_t mode) {
         checked_ = true;
@@ -253,9 +272,6 @@ private:
         const double off = fl::len(at - me);
         log("first person: view %d (2 is right), %.1f degrees of %.0f, the eye is %.2f m from the pilot's seat", mode,
             fov, in.fov, off);
-        if (mode != kFirst || off < 6) return;  // up to 3 m at full speed: this picture is a frame old
-        log("first person: the eye is too far away, it stays where the game puts it");
-        far_ = true;
     }
 
     // Until 2026-12-24 there was a camera of our own. Reloaded while it was on, it would stay for good.

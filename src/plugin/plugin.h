@@ -185,7 +185,7 @@ private:
     bool sense(fl::Sense& s);
     void coldStart(fl::Sense& s, fl::V3 pos);
     void vibrate(const fl::Sense& s);
-    void firstPerson();
+    void firstPerson(const fl::Sense& s);
     void testFailures(const fl::Sense& s);
     void runSystems(fl::Sense& s, fl::V3 pos);
     void takeHits(const fl::Sense& s, fl::V3 pos, bool bird);

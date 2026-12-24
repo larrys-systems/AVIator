@@ -1,5 +1,6 @@
 // Runs the machine code that first person puts into the game, on a camera of our own.
 #include <windows.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <initializer_list>
@@ -32,6 +33,14 @@ int main() {
     writeShift(page + 0x80, uint64_t(page + 0x200), uint64_t(page + 0x400));
     const auto store = reinterpret_cast<void (*)(Frame*, float)>(page + 0x7C);
 
+    struct alignas(16) Heli {  // as the game keeps it: nose to -x like the camera, one tile further west
+        uint8_t head[0x40] = {};
+        float axes[3][4] = {{0, 1, 0, NAN}, {-1, 0, 0, NAN}, {0, 0, 1, NAN}}, place[4] = {41, 19, 4, 0};
+    } heli;
+    const uint32_t west = 0x012C0006;
+    std::memcpy(&heli.place[3], &west, 4);
+    // So the eye is 1 m to the right of its middle, 1 m behind it and 1 m up.
+
     Frame f = camera(0);
     store(&f, 54);
     check(f.fov == 54 && f.place[0] == 10, "off: the game's own field of view and place", f.fov);
@@ -39,22 +48,60 @@ int main() {
     w.fov = Wanted::mark(75);
     w.from = 20;
     w.to = 89;
-    w.eye(0.1, 0.2, 0.3);
+    store(&f, 54);
+    check(f.fov == 54 && f.place[0] == 10, "no helicopter: the same", f.fov);
+    w.heli = uint64_t(&heli);
+    const auto isAt = [&](double x, double y, double z) {
+        return std::fabs(f.place[0] - x) < 1e-5 && std::fabs(f.place[1] - y) < 1e-5 && std::fabs(f.place[2] - z) < 1e-5;
+    };
+    float eye[3] = {};
+    w.set(eye, 0.1, 0.2, 0.3, 0);
     store(&f, 54);
     check(std::fabs(f.fov - 75) < 0.02, "on: the field of view you set", f.fov);
-    check(
-        std::fabs(f.place[0] - 9.8) < 1e-5 && std::fabs(f.place[1] - 20.1) < 1e-5 && std::fabs(f.place[2] - 5.3) < 1e-5,
-        "  and the eye moved right, forward and up, as the camera looks", f.place[0]);
+    check(isAt(9.8, 20.1, 5.3), "  and the eye moved right, forward and up in the helicopter", f.place[0]);
     check(bits(f.place[3]) == 0x012C0007, "  in the same tile of the map", 0);
+    check(std::fabs(w.seen[0] - 1) < 1e-5 && std::fabs(w.seen[1] + 1) < 1e-5 && std::fabs(w.seen[2] - 1) < 1e-5 &&
+              w.count == 1,
+          "  where the game had it is noted, across the edge of a tile", w.seen[1]);
     const Frame once = f;
     store(&f, f.fov);
     check(!std::memcmp(once.place, f.place, sizeof f.place) && f.fov == once.fov, "a copy of it isn't moved again",
           f.place[0]);
+
+    Eye average;
+    double sway = 0;
+    for (int i = 0; i < 400; ++i) {  // a head that goes up and down by 5 cm, in a helicopter that flies along
+        heli.place[1] += 0.02f;
+        f = camera(0);
+        f.place[1] = heli.place[1] + 1;
+        f.place[2] += float(0.05 * std::sin(i * 0.11));
+        w.set(average.at, 0, 0, 0, average.known() ? 1 : 0);
+        store(&f, 54);
+        average.tick(w.seen, 0.025);
+        if (average.done()) sway = std::max(sway, std::fabs(f.place[2] - 5.0));
+        if (average.done() && std::fabs(f.place[1] - heli.place[1] - 1) > 1e-3) sway = 9;
+    }
+    check(average.done() && sway < 0.01, "a swaying head: the eye stays where it is on average, m", sway);
+    f = camera(0);
+    f.place[1] = heli.place[1] + 1;
+    f.place[2] = 5.05f;
+    w.set(average.at, 0, 0, 0, 0.5);
+    store(&f, 54);
+    check(std::fabs(f.place[2] - 5.025) < 0.01, "  or goes half the way with it, if you like", f.place[2]);
+    f = camera(0);
+    f.place[2] = 40;
+    store(&f, 54);
+    check(f.fov == 54 && f.place[2] == 40, "a camera far from the helicopter is left alone", f.place[2]);
+    average.tick(eye, NAN);
+    heli.place[1] = 19;
+    w.set(eye, 0, 0, 0, 0);
+
     int other = 0;
+    const uint32_t before = w.count;
     for (const float fov : {5.0f, 90.0f, 120.0f}) {
         f = camera(0);
         store(&f, fov);
-        other += f.fov != fov || f.place[0] != 10;
+        other += f.fov != fov || f.place[0] != 10 || w.count != before;
     }
     check(!other, "mirrors and other cameras are left alone", other);
     for (int d = 30; d <= 110; ++d) other += Wanted::mark(d) == float(d);

@@ -60,6 +60,7 @@ enum Id : int {
     ViewHeight,
     ViewForward,
     ViewSide,
+    ViewHead,
     Voice,
     Volume,
     VoiceWarnings,
@@ -362,6 +363,8 @@ constexpr Item kOwnItems[] = {
      "Forward: less cockpit in the way. Back: more of it.", ""},
     {ViewSide, "view_side", "Eye right / left", View, Kind::Slider, -1, 1, 0.01, 0, "%.2f m",
      "Higher: further to the right.", ""},
+    {ViewHead, "view_head", "Head movement", View, Kind::Slider, 0, 1, 0.05, 0, "%",
+     "How much your view sways with your character's head.", "0 %: it stays still in the cockpit."},
 
     {Voice, "voice", "Cockpit sounds", Sound, Kind::Toggle, 0, 1, 1, 1, nullptr, "Everything below at once.", ""},
     {Volume, "voice_volume", "Volume", Sound, Kind::Slider, 0, 1, 0.05, 0.7, "%",

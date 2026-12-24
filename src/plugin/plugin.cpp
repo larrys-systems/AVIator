@@ -143,7 +143,7 @@ void Plugin::frame() {
     if (pilot_.gameRotorDead || !s.rotor) s.engine = false;  // for the display and the voice
     guardEngine(s);
     vibrate(s);
-    firstPerson();
+    firstPerson(s);
     logHover(s);
     screen_.draw(cockpit_.tick(s, pos, rest_, cold_), scanner_.radar);
     logFlight(s, active);
@@ -302,7 +302,6 @@ void Plugin::switches() {
     }
     if (pressed_.view && heli_) {
         cfg_.v[cfg::FirstPerson] = !cfg_.on(cfg::FirstPerson);
-        camera_.again();
         store_.saveSoon();
     }
 }
@@ -376,7 +375,7 @@ void Plugin::enter() {
     if (leftRunning_.is(vehicle_)) leftRunning_.forget();
     runs_ = true;
     shaker_.enter();
-    camera_.again();
+    camera_.enter();
     damage_.enter(vehicle_);
     if (!same) {
         fire_.reset();
@@ -552,10 +551,18 @@ void Plugin::vibrate(const fl::Sense& s) {
     shaker_.tick(v * cfg_[cfg::CameraShake], v * cfg_[cfg::PadShake], now_);
 }
 
-void Plugin::firstPerson() {
+void Plugin::firstPerson(const fl::Sense& s) {
     if (!cfg_.on(cfg::FirstPerson)) return camera_.stop();
-    camera_.tick({cfg_[cfg::ViewFov], cfg_[cfg::ViewForward], cfg_[cfg::ViewSide], cfg_[cfg::ViewHeight]},
-                 call<Ent>(PLAYER_PED_ID), now_);
+    PilotCamera::In in;
+    in.fov = cfg_[cfg::ViewFov];
+    in.forward = cfg_[cfg::ViewForward];
+    in.side = cfg_[cfg::ViewSide];
+    in.up = cfg_[cfg::ViewHeight];
+    in.head = cfg_[cfg::ViewHead];
+    in.heli = tank_.entity();  // runSystems has just looked for it
+    in.ahead = s.m.f;
+    in.dt = s.dt;
+    camera_.tick(in, call<Ent>(PLAYER_PED_ID), now_);
 }
 
 // The failures you ask for. Our physics act them out; the game only knows of lost rotors and tails, see breakParts, and

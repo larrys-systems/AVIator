@@ -4,7 +4,7 @@ AVIator is not stable yet, so its versions start with 0. The ones up to 0.17.0 w
 
 ## Unreleased
 
-- First person: N (gamepad: LB + RB, then B) switches to the game's own view through your character's eyes and back. Field of view and position of the eye are on the new menu page VIEW, and you see each change at once. Needs game build 1.0.2.1 (`first_person`, `view_key`, `view_fov`, `view_height`, `view_forward`, `view_side`)
+- First person: N (gamepad: LB + RB, then B) switches to the game's own view through your character's eyes and back. Field of view and position of the eye are on the new menu page VIEW, and you see each change at once. The view stays still in the cockpit instead of swaying with your character's head, unless you want that. Needs game build 1.0.2.1 (`first_person`, `view_key`, `view_fov`, `view_height`, `view_forward`, `view_side`, `view_head`)
 - Gamepad: sticks and triggers are read directly, so climb, sink and tilt follow every bit of them, with a deadzone round the middle and a curve for finer control (`gamepad`, `stick_curve`)
 - The display, the messages and the menu name the buttons of the gamepad while you fly with it, and the keys while you use the keyboard
 - Gamepad: the pedals are on the shoulder buttons, or on the right stick if you prefer (`pad_pedals`)
