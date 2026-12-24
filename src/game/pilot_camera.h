@@ -24,6 +24,7 @@ public:
         double head = 0;    // how much the view goes along with the head's movements, 0..1
         uint64_t heli = 0;  // the entity
         fl::V3 ahead;       // the helicopter's nose
+        double pilot = 0;   // metres from the middle of the helicopter to its pilot
         double dt = 0;
     };
 
@@ -76,6 +77,7 @@ public:
         w.from = 20;
         w.to = 89;  // 90 is what mirrors and light probes have
         w.heli = in.heli;
+        w.reach = view::reachFor(in.pilot);
         if (w.on && w.count != count_ && lookingAhead(in)) {  // the head moves the eye when it turns, too
             const bool was = eye_.done();
             eye_.tick(w.seen, in.dt);

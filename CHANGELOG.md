@@ -5,6 +5,7 @@ AVIator is not stable yet, so its versions start with 0. The ones up to 0.17.0 w
 ## Unreleased
 
 - Fixed: after ViceHook's plugins were reloaded in first person, the game could be stuck in the outside view, so the phone couldn't switch to first person
+- Fixed: in big helicopters like the Cargobob, the field of view and the position of the eye did nothing in first person
 
 ## 0.19.1 (2026-12-24)
 
